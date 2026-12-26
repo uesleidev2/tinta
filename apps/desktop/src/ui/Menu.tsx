@@ -33,6 +33,7 @@ export function Menu({ anchor, open, onClose, items, placement = 'bottom-start',
   const listRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(-1);
   const [subOpen, setSubOpen] = useState<number | null>(null);
+  const [keyboard, setKeyboard] = useState(false);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -74,6 +75,7 @@ export function Menu({ anchor, open, onClose, items, placement = 'bottom-start',
   );
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    setKeyboard(true);
     const pos = selectable.indexOf(active);
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -108,7 +110,7 @@ export function Menu({ anchor, open, onClose, items, placement = 'bottom-start',
 
   return (
     <Flyout anchor={anchor} open={open} onClose={onClose} placement={placement} className="menu" role="menu" label={label} ignore={ignore}>
-      <div ref={listRef} onKeyDown={onKeyDown}>
+      <div ref={listRef} onKeyDown={onKeyDown} onPointerMove={() => keyboard && setKeyboard(false)} className={keyboard ? 'menu--keyboard' : undefined}>
         {items.map((it, i) =>
           it.type === 'separator' ? (
             <div key={'sep' + i} className="menu__separator" role="separator" />

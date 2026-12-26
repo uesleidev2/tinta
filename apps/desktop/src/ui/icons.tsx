@@ -379,9 +379,9 @@ export const ShapeFillIcon = svg(
 
 export const SizeLargeIcon = svg(
   <>
-    <path d="M5 8h20" strokeWidth={1} />
-    <path d="M5 14h20" strokeWidth={2} />
-    <path d="M5 21h20" strokeWidth={3.5} />
+    <path d="M6 9h18" strokeWidth={0.8} />
+    <path d="M6 14.5h18" strokeWidth={1.6} />
+    <path d="M6 20.5h18" strokeWidth={2.8} />
   </>,
   30,
 );

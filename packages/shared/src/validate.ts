@@ -245,7 +245,9 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
     case 'cursor':
       return isCursorState(raw.cursor) ? (raw as GuestMessage) : null;
     case 'ping':
-      return isNum(raw.nonce) && isNum(raw.sentAt) ? (raw as GuestMessage) : null;
+      return isNum(raw.nonce) && isNum(raw.sentAt) && (raw.rttMs === undefined || raw.rttMs === null || inRange(raw.rttMs, 0, 60_000))
+        ? (raw as GuestMessage)
+        : null;
     default:
       return null;
   }

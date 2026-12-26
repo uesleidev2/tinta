@@ -16,8 +16,8 @@ export type GuestMessage =
   | { t: 'preview'; preview: Preview }
   /** unreliable */
   | { t: 'cursor'; cursor: CursorState }
-  /** unreliable */
-  | { t: 'ping'; nonce: number; sentAt: number };
+  /** unreliable. `rttMs` reports the guest's last measured round trip so the host can publish it. */
+  | { t: 'ping'; nonce: number; sentAt: number; rttMs?: number | null };
 
 export type HostMessage =
   | { t: 'welcome'; you: Participant; participants: Participant[]; sync: SyncPayload }

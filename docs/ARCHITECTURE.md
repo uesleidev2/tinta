@@ -73,6 +73,17 @@ a timeout or fails, that link falls back to **server relay** (`relay` socket eve
 - Host signaling drop: room survives a 30 s grace period (`host:status` informs guests). Existing DataChannels keep working.
 - Host leaves: room closes. Guests keep their copy as a solo document and are told why.
 
+## App layer (apps/desktop)
+
+- `editor/editor.ts`: the imperative core (document, overlay, view, tools, session). React never re-renders on pointer moves.
+- `editor/view.ts`: two document-resolution canvases (committed bitmap + overlay) painted on animation frames; zoom is CSS scaling.
+- `editor/tools/*`: one class per tool. Tools turn pointer input into ops and previews and own transient state
+  (floating selection, editable shape, text box). Handles and marquees are DOM elements fed by a small zustand store
+  (`editor/interaction.ts`), hit-testing stays in the tools.
+- `editor/collab.ts`: create/join/leave, falling back to a solo session (keeping the canvas) when a room ends.
+- `state/store.ts`: UI state (tool, colors, sizes, zoom, session, notices) in zustand; preferences persist to localStorage.
+- Remote cursors are positioned imperatively (`components/workspace/CursorLayer.tsx`), never through React state.
+
 ## Contracts
 
 | Contract | File |

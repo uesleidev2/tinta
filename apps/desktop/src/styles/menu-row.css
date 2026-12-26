@@ -50,6 +50,12 @@
 .menu-row__title {
   flex: 1;
   min-width: 0;
+  padding-left: 12px;
+  font-family: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .menu-row__end {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatRoomCode, MAX_NAME_LENGTH } from '@tinta/shared';
-import { createRoom, inviteLink, joinRoom, kick, leaveRoom } from '../../editor/collab.js';
+import { createRoom, displayName as displayNamePlaceholder, inviteLink, joinRoom, kick, leaveRoom } from '../../editor/collab.js';
 import { useT } from '../../i18n/runtime.js';
 import { setApp, useApp } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
@@ -42,6 +42,7 @@ function NameField() {
         value={name}
         maxLength={MAX_NAME_LENGTH}
         autoComplete="nickname"
+        placeholder={displayNamePlaceholder()}
         onChange={(e) => setApp({ displayName: e.target.value })}
       />
     </label>

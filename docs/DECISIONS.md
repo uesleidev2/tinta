@@ -36,3 +36,31 @@ Fluent-style icons drawn on a 20px grid to match Paint closely without pulling a
 
 ### D9. Hand-written validators instead of a schema library
 The protocol surface is small and fixed; validators live next to the types in `packages/shared`.
+
+### D10. Brushes rasterized in TypeScript, not canvas stroke()
+Pencil, eraser and all nine brushes write into a coverage mask in plain TypeScript and are composited once.
+Canvas antialiasing differs between browsers and GPUs; computing coverage ourselves makes strokes pixel-identical
+on every peer, prevents self-overlap darkening, and makes brushes unit-testable in Node. Shapes, text and image
+resampling still use canvas paths and may differ by a pixel across browsers.
+
+### D11. Text chunk frames for large peer messages
+The transport splits serialized messages into `~id:index:count:data` text frames (16 KiB on DataChannels,
+48 KiB on relay) instead of JSON objects, so chunk data is never JSON-escaped twice and frame size is exact.
+
+### D12. Relay pacing below the server's forward budget
+The server rate-limits forwarded frames per socket (200/s). Relay links send at most 150 frames/s so large
+snapshots over relay are never dropped. Clients wait ~100 ms before disconnecting so final `room:leave` and relay
+frames reach the server.
+
+### D13. Session typing: HostSession / GuestSession
+`createHostSession` returns `HostSession` (adds `inviteCode`); `createGuestSession` returns `GuestSession` (adds
+`initialSync`). The initial sync is never emitted as an event, and events arriving with the welcome are delivered
+on a later task, so the app can attach listeners after `await` without missing anything.
+
+### D14. Optimistic overlay only for pixel-independent ops
+Pending local strokes, shapes, text, images and region erases are drawn on the overlay until committed. Fill and
+selection results depend on the pixels underneath, so a fill waits for its commit and a moved selection is drawn by
+its tool (lifted bitmap plus vacated area) until the host commits it.
+
+### D15. Guest ping carries RTT
+`GuestMessage.ping.rttMs` lets the host publish each guest's round trip in the participants list.
