@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Tinta – background removal check (dev only)</title>
+    <style>
+      body { font: 13px system-ui, sans-serif; margin: 16px; background: #f4f4f4; }
+      pre { background: #fff; padding: 8px; border: 1px solid #ccc; white-space: pre-wrap; }
+      img { max-width: 320px; margin: 4px; background: repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+    </style>
+  </head>
+  <body>
+    <h1>Background removal check</h1>
+    <p>Dev-only harness for <code>src/ai</code>. Driven by <code>.e2e-rmbg.mjs</code>, or click to run with the defaults.</p>
+    <button id="run">Run</button>
+    <pre id="log"></pre>
+    <div id="out"></div>
+    <script type="module" src="./check-remove-bg.ts"></script>
+  </body>
+</html>
