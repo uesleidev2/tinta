@@ -3,6 +3,8 @@ import { forEachSegment } from './polyline.js';
 import type { Brush } from './types.js';
 
 const MARKER_ALPHA = 0.5;
+/** Interior segment ends overlap their neighbour so antialiased seams between quads stay fully covered. */
+const SEAM_OVERLAP = 1;
 const quad = new Float64Array(8);
 const joint = new Float64Array(8);
 const hull = new Float64Array(16);
@@ -28,8 +30,8 @@ export const markerBrush: Brush = {
       }
       const nx = -dy * r;
       const ny = dx * r;
-      const start = index === 0 ? r : 0;
-      const end = index === lastIndex ? r : 0;
+      const start = index === 0 ? r : SEAM_OVERLAP;
+      const end = index === lastIndex ? r : SEAM_OVERLAP;
       quad[0] = ax - dx * start + nx;
       quad[1] = ay - dy * start + ny;
       quad[2] = bx + dx * end + nx;
