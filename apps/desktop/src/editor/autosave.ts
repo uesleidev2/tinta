@@ -11,7 +11,7 @@ const KEY = 'current';
 /** Save this long after the last change... */
 const QUIET_MS = 1500;
 /** ...but never wait longer than this while changes keep coming. */
-const MAX_WAIT_MS = 5000;
+const MAX_WAIT_MS = 8000;
 
 interface Saved {
   version: 1;
@@ -42,6 +42,12 @@ async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
   } finally {
     db.close();
   }
+}
+
+/** Runs `fn` when the main thread is idle (so a save never lands in the middle of a stroke), within 2 s. */
+function whenIdle(fn: () => void): void {
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 2000 });
+  else setTimeout(fn, 0);
 }
 
 /** One restore per page load, even when React mounts effects twice. */
@@ -112,7 +118,7 @@ export function installAutosave(editor: Editor): () => void {
     const wait = Math.max(0, Math.min(QUIET_MS, firstChange + MAX_WAIT_MS - now));
     timer = setTimeout(() => {
       timer = null;
-      void save();
+      whenIdle(() => void save());
     }, wait);
   };
 

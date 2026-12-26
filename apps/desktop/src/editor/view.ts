@@ -17,12 +17,28 @@ interface ZoomAnchor {
  * Owns the two document-resolution canvases (committed bitmap + overlay) and paints them on animation frames.
  * Zoom is applied by CSS scaling, so drawing never depends on the zoom level.
  */
+/** Below this many layers the whole stack is composited every frame (cheap enough, and no cache memory). */
+const SPLIT_MIN_LAYERS = 4;
+
+function flattenInto(ctx: ReturnType<typeof getContext>, stack: PaintDocument['layerStack'], from: number, to: number): void {
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  for (let i = from; i <= to; i++) {
+    const layer = stack[i]!;
+    if (!layer.visible || layer.opacity <= 0) continue;
+    ctx.globalAlpha = layer.opacity;
+    ctx.drawImage(layer.surface, 0, 0);
+  }
+  ctx.globalAlpha = 1;
+}
+
 export class CanvasView {
   private elements: Elements | null = null;
   private frame = 0;
   private baseDirty = true;
   private anchor: ZoomAnchor | null = null;
   private scratch: Surface | null = null;
+  private version = 0;
+  private split: { lo: number; hi: number; key: string; below: Surface; above: Surface } | null = null;
 
   constructor(
     private readonly getDocument: () => PaintDocument,
@@ -50,6 +66,7 @@ export class CanvasView {
   }
 
   invalidateBase(): void {
+    this.version++;
     this.baseDirty = true;
     this.schedule();
   }
@@ -138,10 +155,44 @@ export class CanvasView {
     }
   }
 
-  /** Composites the layers, drawing each layer's local pending work inside it (at its depth, with its opacity). */
+  /**
+   * Composites the layers, drawing each layer's local pending work inside it (at its depth, with its opacity).
+   * Layers below and above the ones being drawn on are flattened once per document change and reused on every
+   * frame, so a frame costs a few draws however many layers there are.
+   */
   private paintLayers(ctx: CanvasRenderingContext2D, doc: PaintDocument): void {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    for (const layer of doc.layerStack) {
+    const stack = doc.layerStack;
+    let lo = -1;
+    let hi = -1;
+    stack.forEach((layer, i) => {
+      if (this.overlay.itemsFor(layer.id).length === 0) return;
+      if (lo < 0) lo = i;
+      hi = i;
+    });
+    if (lo < 0 && this.split && this.split.hi < stack.length) ({ lo, hi } = this.split);
+    if (lo < 0 || stack.length < SPLIT_MIN_LAYERS) {
+      this.split = null;
+      this.paintRange(ctx, doc, 0, stack.length - 1);
+      return;
+    }
+    const key = `${this.version}|${lo}|${hi}|${stack.length}|${doc.width}x${doc.height}`;
+    if (this.split?.key !== key) {
+      const below = this.split?.below.width === doc.width && this.split.below.height === doc.height ? this.split.below : browserSurfaces.create(doc.width, doc.height);
+      const above = this.split?.above.width === doc.width && this.split.above.height === doc.height ? this.split.above : browserSurfaces.create(doc.width, doc.height);
+      flattenInto(getContext(below), stack, 0, lo - 1);
+      flattenInto(getContext(above), stack, hi + 1, stack.length - 1);
+      this.split = { lo, hi, key, below, above };
+    }
+    ctx.drawImage(this.split.below, 0, 0);
+    this.paintRange(ctx, doc, lo, hi);
+    ctx.drawImage(this.split.above, 0, 0);
+  }
+
+  private paintRange(ctx: CanvasRenderingContext2D, doc: PaintDocument, from: number, to: number): void {
+    const stack = doc.layerStack;
+    for (let i = from; i <= to; i++) {
+      const layer = stack[i]!;
       if (!layer.visible || layer.opacity <= 0) continue;
       const items = this.overlay.itemsFor(layer.id);
       let source = layer.surface;

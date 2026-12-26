@@ -21,15 +21,20 @@ export function ThumbnailWindow({ scroller, frame }: { scroller: RefObject<HTMLD
   const w = Math.max(1, Math.round(size.width * scale));
   const h = Math.max(1, Math.round(size.height * scale));
 
+  const lastDraw = useRef(0);
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      const ctx = picture.current?.getContext('2d');
-      if (!ctx || !picture.current) return;
-      ctx.clearRect(0, 0, picture.current.width, picture.current.height);
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(editor.doc.surface, 0, 0, picture.current.width, picture.current.height);
-    });
-    return () => cancelAnimationFrame(raf);
+    const timer = setTimeout(
+      () => {
+        const ctx = picture.current?.getContext('2d');
+        if (!ctx || !picture.current) return;
+        lastDraw.current = performance.now();
+        ctx.clearRect(0, 0, picture.current.width, picture.current.height);
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(editor.doc.surface, 0, 0, picture.current.width, picture.current.height);
+      },
+      Math.max(16, 300 - (performance.now() - lastDraw.current)),
+    );
+    return () => clearTimeout(timer);
   }, [editor, version, layers, w, h]);
 
   useEffect(() => {

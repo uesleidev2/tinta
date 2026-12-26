@@ -118,6 +118,9 @@ export class PaintDocument {
    * frozen surface is copied the first time an op paints on it; untouched layers cost nothing per checkpoint.
    */
   private readonly frozen = new WeakSet<Surface>();
+  /** Bumped when a layer's pixels change; `epoch` when every layer may have changed (rebuild, load, canvas ops). */
+  private readonly revisions = new Map<LayerId, number>();
+  private epoch = 0;
   private queue: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<(change: DocumentChange) => void>();
   private readonly env: RenderEnv;
@@ -155,6 +158,15 @@ export class PaintDocument {
   /** Bottom to top. */
   get layers(): LayerInfo[] {
     return this.stack.map(({ id, name, visible, opacity, group }) => ({ id, name, visible, opacity, group }));
+  }
+
+  /** Changes whenever the pixels of layer `id` may have changed (for thumbnails). */
+  layerRevision(id: LayerId): string {
+    return `${this.epoch}:${this.revisions.get(id) ?? 0}`;
+  }
+
+  private touch(id: LayerId): void {
+    this.revisions.set(id, (this.revisions.get(id) ?? 0) + 1);
   }
 
   /** Live layer surfaces (bottom to top). Treat as read-only; they change after any commit. */
@@ -347,6 +359,7 @@ export class PaintDocument {
     if (isHistoryOp(op)) return layers;
     try {
       if (isCanvasOp(op)) {
+        this.epoch++;
         if (op.kind === 'new-document') {
           const surface = this.deps.rasterizer.renderCanvasOp(layers[0]!.surface, op, this.env);
           return [{ id: entry.id, name: '', visible: true, opacity: 1, group: '', surface }];
@@ -355,7 +368,10 @@ export class PaintDocument {
       }
       if (isLayerOp(op)) return this.applyLayerOp(layers, op);
       const index = op.layer === undefined ? 0 : layers.findIndex((l) => l.id === op.layer);
-      if (index >= 0) this.deps.rasterizer.renderOp(getContext(this.own(layers, index)), op, this.env);
+      if (index >= 0) {
+        this.deps.rasterizer.renderOp(getContext(this.own(layers, index)), op, this.env);
+        this.touch(layers[index]!.id);
+      }
     } catch (error) {
       log.error(`failed to render ${op.kind} op`, error);
     }
@@ -416,6 +432,7 @@ export class PaintDocument {
         const next = [...layers];
         const upper = next[i]!;
         if (upper.visible && upper.opacity > 0) {
+          this.touch(next[i - 1]!.id);
           const ctx = getContext(this.own(next, i - 1));
           ctx.save();
           ctx.globalAlpha = upper.opacity;
@@ -448,6 +465,7 @@ export class PaintDocument {
   }
 
   private rebuildFrom(index: number): void {
+    this.epoch++;
     this.checkpoints = this.checkpoints.filter((cp) => cp.count <= index);
     const start = this.checkpoints[this.checkpoints.length - 1] ?? { count: 0, layers: this.floor.layers };
     let layers = this.copyStack(start.layers);
