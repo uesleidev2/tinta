@@ -113,6 +113,11 @@ export class PaintDocument {
   private stack: Layer[];
   private composite: Surface | null = null;
   private checkpoints: Checkpoint[] = [];
+  /**
+   * Surfaces also held by the floor, a checkpoint or another layer. Stacks share surfaces (copy-on-write), so a
+   * frozen surface is copied the first time an op paints on it; untouched layers cost nothing per checkpoint.
+   */
+  private readonly frozen = new WeakSet<Surface>();
   private queue: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<(change: DocumentChange) => void>();
   private readonly env: RenderEnv;
@@ -124,7 +129,7 @@ export class PaintDocument {
     floorSeq: number,
   ) {
     this.docId = docId;
-    this.floor = { seq: floorSeq, layers: floor, pngs: null };
+    this.floor = { seq: floorSeq, layers: this.freeze(floor), pngs: null };
     this.stack = this.copyStack(floor);
     this.history = new History(floorSeq);
     this.env = {
@@ -231,7 +236,7 @@ export class PaintDocument {
       if (layers.length === 0) throw new Error('snapshot has no layers');
       await Promise.all(snapshot.assets.map((asset) => this.deps.assets.add(asset)));
       this.docId = snapshot.docId;
-      this.floor = { seq: snapshot.floor.seq, layers, pngs: snapshot.floor.layers.map((l) => l.image) };
+      this.floor = { seq: snapshot.floor.seq, layers: this.freeze(layers), pngs: snapshot.floor.layers.map((l) => l.image) };
       this.history = new History(snapshot.floor.seq);
       this.checkpoints = [];
       for (const entry of snapshot.history) this.history.apply(entry);
@@ -349,8 +354,8 @@ export class PaintDocument {
         return layers.map((l, i) => ({ ...l, surface: this.deps.rasterizer.renderCanvasOp(l.surface, op, this.env, i === 0) }));
       }
       if (isLayerOp(op)) return this.applyLayerOp(layers, op);
-      const target = op.layer === undefined ? layers[0] : layers.find((l) => l.id === op.layer);
-      if (target) this.deps.rasterizer.renderOp(getContext(target.surface), op, this.env);
+      const index = op.layer === undefined ? 0 : layers.findIndex((l) => l.id === op.layer);
+      if (index >= 0) this.deps.rasterizer.renderOp(getContext(this.own(layers, index)), op, this.env);
     } catch (error) {
       log.error(`failed to render ${op.kind} op`, error);
     }
@@ -379,7 +384,8 @@ export class PaintDocument {
         if (i < 0 || layers.length >= MAX_LAYERS || exists(op.layer)) return layers;
         const source = layers[i]!;
         const next = [...layers];
-        next.splice(i + 1, 0, { ...source, id: op.layer, name: op.name, surface: this.deps.surfaces.copy(source.surface) });
+        this.frozen.add(source.surface);
+        next.splice(i + 1, 0, { ...source, id: op.layer, name: op.name });
         return next;
       }
       case 'move-layer': {
@@ -407,23 +413,38 @@ export class PaintDocument {
       case 'merge-down': {
         const i = at(op.layer);
         if (i <= 0) return layers;
-        const upper = layers[i]!;
-        const lower = layers[i - 1]!;
+        const next = [...layers];
+        const upper = next[i]!;
         if (upper.visible && upper.opacity > 0) {
-          const ctx = getContext(lower.surface);
+          const ctx = getContext(this.own(next, i - 1));
           ctx.save();
           ctx.globalAlpha = upper.opacity;
           ctx.globalCompositeOperation = 'source-over';
           ctx.drawImage(upper.surface, 0, 0);
           ctx.restore();
         }
-        return layers.filter((_, j) => j !== i);
+        return next.filter((_, j) => j !== i);
       }
     }
   }
 
+  /** A new stack sharing the surfaces of `layers`; painting goes through `own`, which copies frozen ones first. */
   private copyStack(layers: readonly Layer[]): Layer[] {
-    return layers.map((l) => ({ ...l, surface: this.deps.surfaces.copy(l.surface) }));
+    return layers.map((l) => ({ ...l }));
+  }
+
+  private freeze(layers: Layer[]): Layer[] {
+    for (const l of layers) this.frozen.add(l.surface);
+    return layers;
+  }
+
+  /** The surface of `layers[index]`, made private to this stack so it can be painted in place. */
+  private own(layers: Layer[], index: number): Surface {
+    const layer = layers[index]!;
+    if (!this.frozen.has(layer.surface)) return layer.surface;
+    const surface = this.deps.surfaces.copy(layer.surface);
+    layers[index] = { ...layer, surface };
+    return surface;
   }
 
   private rebuildFrom(index: number): void {
@@ -441,7 +462,7 @@ export class PaintDocument {
   private maybeCheckpoint(count: number, layers: Layer[] = this.stack): void {
     if (count % CHECKPOINT_INTERVAL !== 0) return;
     if (this.checkpoints.some((cp) => cp.count === count)) return;
-    this.checkpoints.push({ count, layers: this.copyStack(layers) });
+    this.checkpoints.push({ count, layers: this.freeze(this.copyStack(layers)) });
     if (this.checkpoints.length > MAX_CHECKPOINTS) {
       // Thin out older checkpoints, always keeping the newest one.
       const newest = this.checkpoints[this.checkpoints.length - 1]!;
@@ -461,7 +482,7 @@ export class PaintDocument {
     }
     const lastBaked = this.history.at(count - 1)!;
     const dropped = this.history.dropOldest(count);
-    this.floor = { seq: lastBaked.seq, layers: floor, pngs: null };
+    this.floor = { seq: lastBaked.seq, layers: this.freeze(floor), pngs: null };
     this.checkpoints = this.checkpoints
       .filter((cp) => cp.count > count)
       .map((cp) => ({ count: cp.count - count, layers: cp.layers }));

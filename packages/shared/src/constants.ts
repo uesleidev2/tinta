@@ -19,7 +19,8 @@ export const MAX_TEXT_LENGTH = 20_000;
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 export const MAX_BRUSH_SIZE = 200;
 export const MAX_FONT_SIZE = 400;
-export const MAX_LAYERS = 32;
+/** Sanity bound for hostile ops only; layers share pixels copy-on-write, so memory is the practical limit. */
+export const MAX_LAYERS = 1000;
 export const MAX_LAYER_NAME = 64;
 
 /** Number of committed operations kept undoable before the oldest are baked into the floor image. */
