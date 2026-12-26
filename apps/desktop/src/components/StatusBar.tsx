@@ -108,17 +108,22 @@ function ZoomCombo() {
   );
 }
 
+/** The pointer position on its own, so following the mouse re-renders only this text. */
+export function PointerPosition() {
+  const pointer = useApp((s) => s.pointer);
+  return <span>{pointer ? `${pointer.x}, ${pointer.y}px` : ''}</span>;
+}
+
 export function StatusBar() {
   const t = useT();
   const editor = useEditor();
-  const pointer = useApp((s) => s.pointer);
   const selection = useApp((s) => s.selectionSize);
   const canvas = useApp((s) => s.canvasSize);
   return (
     <footer className="status-bar">
       <div className="status-bar__item status-bar__item--pos" aria-label={t('status.position')}>
         <PointerIcon size={16} />
-        <span>{pointer ? `${pointer.x}, ${pointer.y}px` : ''}</span>
+        <PointerPosition />
       </div>
       <div className="status-bar__item status-bar__item--sel" aria-label={t('status.selection')}>
         <SelectionSizeIcon size={16} />

@@ -18,8 +18,11 @@ import {
   type OpEnvelope,
   type OpId,
   type PeerId,
+  type Rect,
   type SyncPayload,
 } from '@tinta/shared';
+import { getOpBounds } from '../render/bounds.js';
+import { intersectRect, isEmptyRect } from '../render/rect.js';
 import type { Context2D, RenderEnv, Surface } from '../render/types.js';
 import { AssetStore } from './assets.js';
 import { History } from './history.js';
@@ -28,6 +31,10 @@ const log = createLogger('engine:document');
 
 const CHECKPOINT_INTERVAL = 20;
 const MAX_CHECKPOINTS = 10;
+/** Recent ops whose "before" pixels are kept so undoing or redoing them needs no replay. */
+const MAX_PATCHES = 64;
+/** Pixel budget of those kept patches, in canvases' worth. */
+const PATCH_BUDGET_CANVASES = 2;
 
 export interface Rasterizer {
   renderOp(ctx: Context2D, op: DrawOp, env: RenderEnv): void;
@@ -54,6 +61,10 @@ export interface SurfaceProvider {
   create(width: number, height: number): Surface;
   copy(source: Surface): Surface;
   fill(surface: Surface, color: string): void;
+  /** A new surface holding `rect` of `source`. Optional: without it every undo replays from a checkpoint. */
+  copyRect?(source: Surface, rect: Rect): Surface;
+  /** Puts back pixels saved with copyRect at `rect`, replacing what is there. */
+  restoreRect?(target: Surface, saved: Surface, rect: Rect): void;
 }
 
 export interface ImageCodec {
@@ -75,6 +86,17 @@ export type DocumentChange =
   | { type: 'size'; width: number; height: number }
   | { type: 'layers' }
   | { type: 'reset' };
+
+/** The pixels a draw op covered on its layer before it painted, for undo/redo without replay. */
+interface UndoPatch {
+  layer: LayerId;
+  rect: Rect;
+  before: Surface | null;
+  /** Layer pixel state (see `states`) before the op painted: redo can repaint while the layer is in it. */
+  from: number;
+  /** Layer pixel state right after the op painted: undo can restore while the layer is in it. */
+  to: number;
+}
 
 interface Checkpoint {
   /** State after applying the first `count` history entries. */
@@ -113,6 +135,14 @@ export class PaintDocument {
   private stack: Layer[];
   private composite: Surface | null = null;
   private checkpoints: Checkpoint[] = [];
+  private patches = new Map<OpId, UndoPatch>();
+  private patchPixels = 0;
+  /**
+   * Token per layer naming its current pixels: a new one on every change, and the earlier one again when undo or
+   * redo in place brings back pixels it had (so several undos in a row each find their patch still valid).
+   */
+  private readonly states = new Map<LayerId, number>();
+  private stateCounter = 0;
   /**
    * Surfaces also held by the floor, a checkpoint or another layer. Stacks share surfaces (copy-on-write), so a
    * frozen surface is copied the first time an op paints on it; untouched layers cost nothing per checkpoint.
@@ -167,6 +197,11 @@ export class PaintDocument {
 
   private touch(id: LayerId): void {
     this.revisions.set(id, (this.revisions.get(id) ?? 0) + 1);
+    this.states.set(id, ++this.stateCounter);
+  }
+
+  private stateOf(id: LayerId): number {
+    return this.states.get(id) ?? 0;
   }
 
   /** Live layer surfaces (bottom to top). Treat as read-only; they change after any commit. */
@@ -336,7 +371,7 @@ export class PaintDocument {
         this.composite = null;
         this.maybeCheckpoint(result.index + 1);
       } else if (result.type === 'rebuild') {
-        this.rebuildFrom(result.index);
+        if (!this.toggleInPlace(result.index)) this.rebuildFrom(result.index);
       }
       const compact = this.history.takeCompaction();
       if (compact > 0) this.compact(compact);
@@ -352,7 +387,7 @@ export class PaintDocument {
    * Applies history entry `index` to `layers` (an owned stack: draw ops mutate its surfaces in place).
    * Returns the stack to keep using; canvas and layer ops return a new array.
    */
-  private paintEntry(layers: Layer[], index: number): Layer[] {
+  private paintEntry(layers: Layer[], index: number, record = true): Layer[] {
     if (!this.history.isActiveAt(index)) return layers;
     const entry = this.history.at(index)!;
     const op = entry.op;
@@ -369,8 +404,12 @@ export class PaintDocument {
       if (isLayerOp(op)) return this.applyLayerOp(layers, op);
       const index = op.layer === undefined ? 0 : layers.findIndex((l) => l.id === op.layer);
       if (index >= 0) {
+        const id = layers[index]!.id;
+        const saved = record && op.layer !== undefined ? this.capture(layers[index]!.surface, op) : null;
+        const from = this.stateOf(id);
         this.deps.rasterizer.renderOp(getContext(this.own(layers, index)), op, this.env);
-        this.touch(layers[index]!.id);
+        this.touch(id);
+        if (saved) this.keepPatch(entry.id, { layer: id, ...saved, from, to: this.stateOf(id) });
       }
     } catch (error) {
       log.error(`failed to render ${op.kind} op`, error);
@@ -464,8 +503,83 @@ export class PaintDocument {
     return surface;
   }
 
+  /** Saves the part of `surface` that `op` may paint, or null when patches are unsupported or too big. */
+  private capture(surface: Surface, op: DrawOp): { rect: Rect; before: Surface | null } | null {
+    const { copyRect, restoreRect } = this.deps.surfaces;
+    if (!copyRect || !restoreRect) return null;
+    const canvas = { x: 0, y: 0, width: surface.width, height: surface.height };
+    const rect = intersectRect(getOpBounds(op) ?? canvas, canvas);
+    if (isEmptyRect(rect)) return { rect, before: null };
+    if (rect.width * rect.height > this.patchBudget()) return null;
+    return { rect, before: copyRect(surface, rect) };
+  }
+
+  private patchBudget(): number {
+    return Math.max(8_000_000, this.width * this.height * PATCH_BUDGET_CANVASES);
+  }
+
+  private keepPatch(id: OpId, patch: UndoPatch): void {
+    this.dropPatch(id);
+    this.patches.set(id, patch);
+    this.patchPixels += patch.rect.width * patch.rect.height;
+    const budget = this.patchBudget();
+    for (const oldest of this.patches.keys()) {
+      if (this.patches.size <= MAX_PATCHES && this.patchPixels <= budget) break;
+      this.dropPatch(oldest);
+    }
+  }
+
+  private dropPatch(id: OpId): void {
+    const patch = this.patches.get(id);
+    if (!patch) return;
+    this.patches.delete(id);
+    this.patchPixels -= patch.rect.width * patch.rect.height;
+  }
+
+  private clearPatches(): void {
+    this.patches.clear();
+    this.patchPixels = 0;
+  }
+
+  /**
+   * Undo/redo of history entry `index` without replaying, when nothing active after it touches its layer or the
+   * layer stack: undo puts back the pixels the op covered, redo paints it again on top. Both give exactly the
+   * replayed result. Returns false (caller replays) when that does not apply.
+   */
+  private toggleInPlace(index: number): boolean {
+    const restoreRect = this.deps.surfaces.restoreRect;
+    const entry = this.history.at(index);
+    if (!entry || !restoreRect) return false;
+    const op = entry.op;
+    if (isHistoryOp(op) || isCanvasOp(op) || isLayerOp(op) || op.layer === undefined) return false;
+    const layerId = op.layer;
+    for (let i = index + 1; i < this.history.length; i++) {
+      const later = this.history.at(i)!.op;
+      if (isHistoryOp(later) || !this.history.isActiveAt(i)) continue;
+      if (isCanvasOp(later) || isLayerOp(later) || later.layer === undefined || later.layer === layerId) return false;
+    }
+    const patch = this.patches.get(entry.id);
+    const at = this.stack.findIndex((l) => l.id === layerId);
+    if (!patch || at < 0) return false;
+    const state = this.stateOf(layerId);
+    if (this.history.isActiveAt(index)) {
+      if (state !== patch.from) return false;
+      this.stack = this.paintEntry(this.stack, index, false);
+      this.states.set(layerId, patch.to);
+    } else {
+      if (state !== patch.to) return false;
+      if (patch.before) restoreRect(this.own(this.stack, at), patch.before, patch.rect);
+      this.touch(layerId);
+      this.states.set(layerId, patch.from);
+    }
+    this.checkpoints = this.checkpoints.filter((cp) => cp.count <= index);
+    this.composite = null;
+    return true;
+  }
+
   private rebuildFrom(index: number): void {
     this.epoch++;
+    this.clearPatches();
     this.checkpoints = this.checkpoints.filter((cp) => cp.count <= index);
     const start = this.checkpoints[this.checkpoints.length - 1] ?? { count: 0, layers: this.floor.layers };
     let layers = this.copyStack(start.layers);
@@ -496,10 +610,11 @@ export class PaintDocument {
       floor = checkpoint.layers;
     } else {
       floor = this.copyStack(this.floor.layers);
-      for (let i = 0; i < count; i++) floor = this.paintEntry(floor, i);
+      for (let i = 0; i < count; i++) floor = this.paintEntry(floor, i, false);
     }
     const lastBaked = this.history.at(count - 1)!;
     const dropped = this.history.dropOldest(count);
+    for (const entry of dropped) this.dropPatch(entry.id);
     this.floor = { seq: lastBaked.seq, layers: this.freeze(floor), pngs: null };
     this.checkpoints = this.checkpoints
       .filter((cp) => cp.count > count)

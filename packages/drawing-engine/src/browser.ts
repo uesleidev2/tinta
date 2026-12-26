@@ -17,6 +17,20 @@ export const browserSurfaces: SurfaceProvider = {
     getContext(surface).drawImage(source, 0, 0);
     return surface;
   },
+  copyRect(source, rect) {
+    const surface = browserSurfaces.create(rect.width, rect.height);
+    getContext(surface).drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
+    return surface;
+  },
+  restoreRect(target, saved, rect) {
+    const ctx = getContext(target);
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+    ctx.drawImage(saved, rect.x, rect.y);
+    ctx.restore();
+  },
   fill(surface, color) {
     const ctx = getContext(surface);
     ctx.save();

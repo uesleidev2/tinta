@@ -35,6 +35,8 @@ function snap45(x0: number, y0: number, x: number, y: number): [number, number] 
 /** Pencil, brushes and eraser: record pointer samples into a StrokeOp, stream previews, commit on release. */
 export class FreehandTool implements Tool {
   private stroke: ActiveStroke | null = null;
+  /** Incremental live preview of the stroke, when its brush supports one. */
+  private preview: IncrementalStroke | null = null;
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -66,10 +68,12 @@ export class FreehandTool implements Tool {
     };
     this.stroke = { id: createId(), op, sent: 0, straight: p.shift, buttonMask: p.button === 2 ? 2 : 1 };
     const doc = this.editor.doc;
+    this.preview = null;
     if (op.replace) {
       this.editor.overlay.setLocal((ctx) => renderColorErasePreview(ctx, op, this.editor.activeLayerSurface, doc.renderEnv));
-    } else if (!p.shift && IncrementalStroke.supports(op, doc.width, doc.height)) {
+    } else if (!p.shift && IncrementalStroke.supports(op)) {
       const preview = new IncrementalStroke(op, doc.width, doc.height, doc.renderEnv);
+      this.preview = preview;
       this.editor.overlay.setLocal((ctx) => preview.draw(ctx));
     } else {
       this.editor.overlay.setLocal((ctx) => renderOp(ctx, op, doc.renderEnv));
@@ -105,7 +109,12 @@ export class FreehandTool implements Tool {
       if (Math.abs(x - lx) < minStep && Math.abs(y - ly) < minStep) continue;
       pts.push(x, y);
     }
-    this.editor.overlay.invalidate();
+    if (this.preview) {
+      // Rasterize now and recomposite only the area that changed.
+      this.preview.update();
+      const dirty = this.preview.takeDirty();
+      if (dirty) this.editor.overlay.invalidate(dirty);
+    } else this.editor.overlay.invalidate();
     this.schedulePreview();
   }
 
@@ -113,6 +122,7 @@ export class FreehandTool implements Tool {
     const stroke = this.stroke;
     if (!stroke) return;
     this.stroke = null;
+    this.preview = null;
     this.clearPreviewTimer();
     this.editor.overlay.setLocal(null);
     const op = stroke.op;
@@ -133,6 +143,7 @@ export class FreehandTool implements Tool {
     const stroke = this.stroke;
     if (!stroke) return false;
     this.stroke = null;
+    this.preview = null;
     this.clearPreviewTimer();
     this.editor.overlay.setLocal(null);
     this.editor.session.sendPreview({ type: 'end', id: stroke.id });

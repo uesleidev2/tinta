@@ -5,6 +5,7 @@ import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
 import { zoomBy } from '../../editor/shortcuts.js';
 import { StatusCanvasIcon, StatusPositionIcon, StatusSelectionIcon } from '../../ui/classic-icons.js';
 import { ConnectionStatus } from '../collab/ConnectionStatus.js';
+import { PointerPosition } from '../StatusBar.js';
 
 const LOG_RANGE = Math.log(MAX_ZOOM / MIN_ZOOM);
 
@@ -12,7 +13,6 @@ const LOG_RANGE = Math.log(MAX_ZOOM / MIN_ZOOM);
 export function ClassicStatusBar() {
   const t = useT();
   const editor = useEditor();
-  const pointer = useApp((s) => s.pointer);
   const selection = useApp((s) => s.selectionSize);
   const canvas = useApp((s) => s.canvasSize);
   const zoom = useApp((s) => s.zoom);
@@ -21,7 +21,7 @@ export function ClassicStatusBar() {
     <footer className="cl-status">
       <div className="cl-status__field" aria-label={t('status.position')}>
         <StatusPositionIcon />
-        <span>{pointer ? `${pointer.x}, ${pointer.y}px` : ''}</span>
+        <PointerPosition />
       </div>
       <div className="cl-status__field" aria-label={t('status.selection')}>
         <StatusSelectionIcon />

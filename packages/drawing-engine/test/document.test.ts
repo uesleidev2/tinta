@@ -335,5 +335,61 @@ describe('PaintDocument', () => {
       await doc.commit([c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' })]);
       expect(changes).toEqual(['pixels', 'layers', 'pixels']);
     });
+
+    describe('undo/redo without replay', () => {
+      /** Fake patches: a saved copy stands for the pixels before an op, so restoring it is exact in this model. */
+      function patchDeps(): DocumentDeps & { renders: () => number } {
+        const deps = makeDeps();
+        let renders = 0;
+        const renderOp = deps.rasterizer.renderOp;
+        return {
+          ...deps,
+          rasterizer: { ...deps.rasterizer, renderOp: (ctx, op, env) => (renders++, renderOp(ctx, op, env)) },
+          surfaces: {
+            ...deps.surfaces,
+            copyRect: (s) => fakeSurface(1, 1, [...(s as unknown as FakeSurface).content]) as unknown as Surface,
+            restoreRect: (target, saved) => {
+              (target as unknown as FakeSurface).content.splice(0, Infinity, ...(saved as unknown as FakeSurface).content);
+            },
+          },
+          renders: () => renders,
+        };
+      }
+
+      it('restores and repaints the op alone while nothing later touches its layer', async () => {
+        const deps = patchDeps();
+        const doc = PaintDocument.blank(deps, 10, 10);
+        const bottom = doc.layers[0]!.id;
+        const add = c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' });
+        const a1 = c('alice00', onLayer('#00000a', 'layer00001'));
+        const b1 = c('bob0000', onLayer('#00000c', bottom));
+        const a2 = c('alice00', onLayer('#00000b', 'layer00001'));
+        await doc.commit([add, a1, b1, a2]);
+        expect(layerContent(doc, 'layer00001')).toEqual(['#00000a', '#00000b']);
+        const bottomRevision = doc.layerRevision(bottom);
+        const before = deps.renders();
+        await doc.commit([c('alice00', { kind: 'undo', target: a2.id })]);
+        await doc.commit([c('alice00', { kind: 'undo', target: a1.id })]);
+        expect(layerContent(doc, 'layer00001')).toEqual([]);
+        await doc.commit([c('alice00', { kind: 'redo', target: a1.id })]);
+        await doc.commit([c('alice00', { kind: 'redo', target: a2.id })]);
+        expect(layerContent(doc, 'layer00001')).toEqual(['#00000a', '#00000b']);
+        expect(layerContent(doc, bottom)).toEqual(['#00000c']);
+        expect(deps.renders() - before).toBe(2);
+        expect(doc.layerRevision(bottom)).toBe(bottomRevision);
+      });
+
+      it('replays when a later op painted the same layer', async () => {
+        const deps = patchDeps();
+        const doc = PaintDocument.blank(deps, 10, 10);
+        const add = c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' });
+        const a1 = c('alice00', onLayer('#00000a', 'layer00001'));
+        await doc.commit([add, a1, c('bob0000', onLayer('#00000b', 'layer00001'))]);
+        await doc.commit([c('alice00', { kind: 'undo', target: a1.id })]);
+        expect(layerContent(doc, 'layer00001')).toEqual(['#00000b']);
+        await doc.commit([c('alice00', { kind: 'redo', target: a1.id })]);
+        expect(layerContent(doc, 'layer00001')).toEqual(['#00000a', '#00000b']);
+      });
+    });
   });
 });

@@ -26,8 +26,11 @@ export class Overlay {
   private local: OverlayDrawer | null = null;
   private localLayer: () => LayerId | undefined = () => undefined;
   private dirty = true;
-  /** Local or pending items changed: they are drawn inside layers, so the view must recomposite the base. */
-  private layersDirty = true;
+  /**
+   * Local or pending items changed: they are drawn inside layers, so the view must recomposite the base, either
+   * everywhere ('all') or only inside a document-space rect.
+   */
+  private layersDirty: Rect | 'all' | null = 'all';
   private onDirty: (() => void) | null = null;
 
   constructor(
@@ -43,17 +46,26 @@ export class Overlay {
     return this.dirty;
   }
 
-  /** True once after local or pending items (drawn inside layers) changed; remote previews only touch the overlay. */
-  takeLayersDirty(): boolean {
+  /** Where local or pending items (drawn inside layers) changed since the last call; remote previews only touch the overlay. */
+  takeLayersDirty(): Rect | 'all' | null {
     const dirty = this.layersDirty;
-    this.layersDirty = false;
+    this.layersDirty = null;
     return dirty;
   }
 
-  /** Something drawn inside layers changed (the default for callers outside the overlay). */
-  invalidate(): void {
-    this.layersDirty = true;
-    this.invalidateOverlay();
+  /** Something drawn inside layers changed, everywhere or only inside `rect` (document space, for layer previews). */
+  invalidate(rect?: Rect): void {
+    const cur = this.layersDirty;
+    if (!rect || cur === 'all') this.layersDirty = 'all';
+    else if (!cur) this.layersDirty = rect;
+    else {
+      const x = Math.min(cur.x, rect.x);
+      const y = Math.min(cur.y, rect.y);
+      this.layersDirty = { x, y, width: Math.max(cur.x + cur.width, rect.x + rect.width) - x, height: Math.max(cur.y + cur.height, rect.y + rect.height) - y };
+    }
+    // A rect only comes from previews drawn inside a layer, which leave the overlay canvas as it is.
+    if (rect) this.onDirty?.();
+    else this.invalidateOverlay();
   }
 
   private invalidateLayers(): void {
@@ -174,7 +186,7 @@ export class Overlay {
         const op = item.op;
         if (item.inc === undefined) {
           item.inc =
-            op.kind === 'stroke' && !op.erase && !op.replace && IncrementalStroke.supports(op, ctx.canvas.width, ctx.canvas.height)
+            op.kind === 'stroke' && !op.erase && !op.replace && IncrementalStroke.supports(op)
               ? new IncrementalStroke(op, ctx.canvas.width, ctx.canvas.height, env)
               : null;
         }

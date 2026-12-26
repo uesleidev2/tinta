@@ -1,4 +1,5 @@
 import { browserSurfaces, getContext, type Overlay, type PaintDocument, type Surface } from '@tinta/drawing-engine';
+import type { Rect } from '@tinta/shared';
 
 interface Elements {
   scroller: HTMLElement;
@@ -146,9 +147,10 @@ export class CanvasView {
     const overlayDirty = this.overlay.isDirty;
     const layersDirty = this.overlay.takeLayersDirty();
     if (this.baseDirty || layersDirty) {
+      const region = this.baseDirty || layersDirty === 'all' ? null : clipRect(layersDirty!, doc.width, doc.height);
       this.baseDirty = false;
       const ctx = el.base.getContext('2d');
-      if (ctx) this.paintLayers(ctx, doc);
+      if (ctx && region !== undefined) this.paintLayers(ctx, doc, region);
     }
     if (overlayDirty) {
       const ctx = el.overlay.getContext('2d');
@@ -158,12 +160,14 @@ export class CanvasView {
 
   /**
    * Composites the layers, drawing each layer's local pending work inside it (at its depth, with its opacity).
+   * With a `region`, only that part of the canvas is recomposited (a live stroke touches a small area per frame).
    * The layers below and above the ones being drawn on come from cached composites, rebuilt only when one of their
    * own layers changes (and then from cached chunks of ${CHUNK} layers), so a frame costs a few draws however many
    * layers there are, and another person drawing on one layer re-flattens only that layer's chunk.
    */
-  private paintLayers(ctx: CanvasRenderingContext2D, doc: PaintDocument): void {
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  private paintLayers(ctx: CanvasRenderingContext2D, doc: PaintDocument, region: Rect | null): void {
+    const r = region ?? { x: 0, y: 0, width: doc.width, height: doc.height };
+    ctx.clearRect(r.x, r.y, r.width, r.height);
     const stack = doc.layerStack;
     let lo = -1;
     let hi = -1;
@@ -177,15 +181,15 @@ export class CanvasView {
       this.split = null;
       this.below = this.above = null;
       this.chunks.clear();
-      this.paintRange(ctx, doc, 0, stack.length - 1);
+      this.paintRange(ctx, doc, 0, stack.length - 1, r);
       return;
     }
     this.split = { lo, hi };
     this.below = this.side(this.below, doc, 0, lo - 1);
     this.above = this.side(this.above, doc, hi + 1, stack.length - 1);
-    ctx.drawImage(this.below.surface, 0, 0);
-    this.paintRange(ctx, doc, lo, hi);
-    ctx.drawImage(this.above.surface, 0, 0);
+    blit(ctx, this.below.surface, r);
+    this.paintRange(ctx, doc, lo, hi, r);
+    blit(ctx, this.above.surface, r);
   }
 
   private layerKey(doc: PaintDocument, i: number): string {
@@ -237,7 +241,7 @@ export class CanvasView {
     return surface;
   }
 
-  private paintRange(ctx: CanvasRenderingContext2D, doc: PaintDocument, from: number, to: number): void {
+  private paintRange(ctx: CanvasRenderingContext2D, doc: PaintDocument, from: number, to: number, r: Rect): void {
     const stack = doc.layerStack;
     for (let i = from; i <= to; i++) {
       const layer = stack[i]!;
@@ -247,13 +251,18 @@ export class CanvasView {
       if (items.length > 0) {
         const scratch = this.scratchFor(doc.width, doc.height);
         const sctx = getContext(scratch);
-        sctx.clearRect(0, 0, scratch.width, scratch.height);
-        sctx.drawImage(layer.surface, 0, 0);
+        sctx.clearRect(r.x, r.y, r.width, r.height);
+        blit(sctx, layer.surface, r);
+        sctx.save();
+        sctx.beginPath();
+        sctx.rect(r.x, r.y, r.width, r.height);
+        sctx.clip();
         for (const item of items) this.overlay.drawItem(sctx, item);
+        sctx.restore();
         source = scratch;
       }
       ctx.globalAlpha = layer.opacity;
-      ctx.drawImage(source, 0, 0);
+      blit(ctx, source, r);
     }
     ctx.globalAlpha = 1;
   }
@@ -262,6 +271,21 @@ export class CanvasView {
     if (!this.scratch || this.scratch.width !== width || this.scratch.height !== height) this.scratch = browserSurfaces.create(width, height);
     return this.scratch;
   }
+}
+
+/** Draws the `r` part of a canvas-sized surface at the same place. */
+function blit(ctx: Ctx | CanvasRenderingContext2D, source: Surface, r: Rect): void {
+  if (r.x === 0 && r.y === 0 && r.width === source.width && r.height === source.height) ctx.drawImage(source, 0, 0);
+  else ctx.drawImage(source, r.x, r.y, r.width, r.height, r.x, r.y, r.width, r.height);
+}
+
+/** Integer rect covering `rect` inside the canvas, or undefined when nothing of it is visible. */
+function clipRect(rect: Rect, width: number, height: number): Rect | undefined {
+  const x0 = Math.max(0, Math.floor(rect.x));
+  const y0 = Math.max(0, Math.floor(rect.y));
+  const x1 = Math.min(width, Math.ceil(rect.x + rect.width));
+  const y1 = Math.min(height, Math.ceil(rect.y + rect.height));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : undefined;
 }
 
 function drawLayer(ctx: Ctx, stack: Stack, i: number): void {

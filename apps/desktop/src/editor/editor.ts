@@ -106,8 +106,23 @@ export class Editor {
 
   pointerMove(pointerId: number, p: ToolPointer): void {
     if (this.activePointer !== null && this.activePointer !== pointerId) return;
-    setApp({ pointer: { x: Math.floor(p.x), y: Math.floor(p.y) } });
+    this.showPointer(Math.floor(p.x), Math.floor(p.y));
     this.tool.move(p);
+  }
+
+  private pointerFrame = 0;
+  private nextPointer: { x: number; y: number } | null = null;
+
+  /** Status bar and rulers follow the pointer at most once per frame (pointer events can outpace frames). */
+  private showPointer(x: number, y: number): void {
+    this.nextPointer = { x, y };
+    if (this.pointerFrame) return;
+    this.pointerFrame = requestAnimationFrame(() => {
+      this.pointerFrame = 0;
+      const next = this.nextPointer;
+      const cur = getApp().pointer;
+      if (next && (!cur || cur.x !== next.x || cur.y !== next.y)) setApp({ pointer: next });
+    });
   }
 
   pointerUp(pointerId: number, p: ToolPointer): void {
