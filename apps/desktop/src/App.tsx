@@ -3,8 +3,8 @@ import { Editor } from './editor/editor.js';
 import { installUnloadHandler, roomFromUrl } from './editor/collab.js';
 import { installShortcuts } from './editor/shortcuts.js';
 import { createTranslator } from './i18n/index.js';
-import { savePrefs } from './state/prefs.js';
-import { getApp, setApp, useApp } from './state/store.js';
+import { isWindows10, savePrefs } from './state/prefs.js';
+import { getApp, setApp, uiStyleChosen, useApp } from './state/store.js';
 import { EditorContext } from './ui/EditorContext.js';
 import { TooltipHost } from './ui/Tooltip.js';
 import { MenuRow } from './components/MenuRow.js';
@@ -13,19 +13,24 @@ import { StatusBar } from './components/StatusBar.js';
 import { Workspace } from './components/workspace/Workspace.js';
 import { SettingsPage } from './components/SettingsPage.js';
 import { Dialogs } from './components/dialogs/Dialogs.js';
+import { ClassicRibbon } from './components/classic/ClassicRibbon.js';
+import { ClassicStatusBar } from './components/classic/ClassicStatusBar.js';
+import { ClassicTitleBar } from './components/classic/ClassicTitleBar.js';
 
 function useTheme(): void {
   const theme = useApp((s) => s.theme);
+  const uiStyle = useApp((s) => s.uiStyle);
   useEffect(() => {
+    document.documentElement.dataset.ui = uiStyle;
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && media.matches);
+      const dark = uiStyle === 'modern' && (theme === 'dark' || (theme === 'system' && media.matches));
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     };
     apply();
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [theme]);
+  }, [theme, uiStyle]);
 }
 
 function useDocumentTitle(): void {
@@ -42,8 +47,8 @@ function usePrefsPersistence(): void {
   useEffect(
     () =>
       useApp.subscribe(
-        (s) => [s.theme, s.language, s.displayName, s.customColors] as const,
-        ([theme, language, displayName, customColors]) => savePrefs({ theme, language, displayName, customColors }),
+        (s) => [s.theme, s.language, s.displayName, s.customColors, s.uiStyle] as const,
+        ([theme, language, displayName, customColors, uiStyle]) => savePrefs({ theme, language, displayName, customColors, uiStyle }),
         { equalityFn: (a, b) => a.every((v, i) => v === b[i]) },
       ),
     [],
@@ -62,12 +67,19 @@ export function App() {
   const editor = getEditor();
   const showStatusBar = useApp((s) => s.showStatusBar);
   const settingsOpen = useApp((s) => s.settingsOpen);
+  const classic = useApp((s) => s.uiStyle) === 'classic';
   useTheme();
   useDocumentTitle();
   usePrefsPersistence();
 
   useEffect(() => installShortcuts(editor), [editor]);
   useEffect(() => installUnloadHandler(editor), [editor]);
+  useEffect(() => {
+    if (uiStyleChosen) return;
+    void isWindows10().then((win10) => {
+      if (win10) setApp({ uiStyle: 'classic' });
+    });
+  }, []);
   useEffect(() => {
     const code = roomFromUrl();
     if (code && getApp().session.role === 'solo') setApp({ dialog: { type: 'join', code } });
@@ -82,15 +94,15 @@ export function App() {
 
   return (
     <EditorContext.Provider value={editor}>
-      <div className="app" data-statusbar={showStatusBar && !settingsOpen ? 'on' : 'off'}>
-        <MenuRow />
+      <div className="app" data-ui={classic ? 'classic' : 'modern'} data-statusbar={showStatusBar && !settingsOpen ? 'on' : 'off'}>
+        {classic ? <ClassicTitleBar /> : <MenuRow />}
         {settingsOpen ? (
           <SettingsPage />
         ) : (
           <>
-            <Ribbon />
+            {classic ? <ClassicRibbon /> : <Ribbon />}
             <Workspace />
-            {showStatusBar && <StatusBar />}
+            {showStatusBar && (classic ? <ClassicStatusBar /> : <StatusBar />)}
           </>
         )}
       </div>

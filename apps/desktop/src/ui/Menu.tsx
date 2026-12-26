@@ -22,6 +22,7 @@ interface MenuProps {
   onClose: () => void;
   items: MenuEntry[];
   placement?: Placement;
+  offset?: number;
   label?: string;
   /** Called with ArrowLeft/ArrowRight at the top level, for menu bar navigation. */
   onNavigate?: (direction: -1 | 1) => void;
@@ -29,7 +30,7 @@ interface MenuProps {
 }
 
 /** Windows 11 style menu flyout with keyboard navigation and cascading submenus. */
-export function Menu({ anchor, open, onClose, items, placement = 'bottom-start', label, onNavigate, ignore }: MenuProps) {
+export function Menu({ anchor, open, onClose, items, placement = 'bottom-start', offset, label, onNavigate, ignore }: MenuProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(-1);
   const [subOpen, setSubOpen] = useState<number | null>(null);
@@ -109,7 +110,7 @@ export function Menu({ anchor, open, onClose, items, placement = 'bottom-start',
   const sub = subOpen !== null ? items[subOpen] : undefined;
 
   return (
-    <Flyout anchor={anchor} open={open} onClose={onClose} placement={placement} className="menu" role="menu" label={label} ignore={ignore}>
+    <Flyout anchor={anchor} open={open} onClose={onClose} placement={placement} offset={offset} className="menu" role="menu" label={label} ignore={ignore}>
       <div ref={listRef} onKeyDown={onKeyDown} onPointerMove={() => keyboard && setKeyboard(false)} className={keyboard ? 'menu--keyboard' : undefined}>
         {items.map((it, i) =>
           it.type === 'separator' ? (

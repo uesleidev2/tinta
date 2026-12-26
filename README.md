@@ -1,7 +1,7 @@
 # Tinta
 
-A painting app that looks and works like Windows 11 Paint, with real-time multiplayer: create a room, share the
-code or link, and draw on the same canvas together. No accounts.
+A painting app that looks and works like Windows 11 Paint (or, if you prefer, Windows 10 Paint), with real-time
+multiplayer: create a room, share the code or link, and draw on the same canvas together. No accounts.
 
 ## Run it
 
@@ -58,6 +58,9 @@ More in [apps/server/README.md](apps/server/README.md).
 - Multiplayer: rooms with codes and invite links, live stroke previews, named cursors, per-person undo/redo,
   join/leave notices, reconnection, host-ended handling (guests keep their copy), relay fallback
 - English and Portuguese (follows the browser language; changeable in Settings)
+- Two looks: Windows 11 Paint and classic Windows 10 Paint (ribbon with File/Home/View tabs, Color 1/Color 2,
+  picture pinned top-left). Windows 10 users start in the classic look; switch in Settings → Interface or the View tab.
+  People in the same room can use different looks.
 
 ## Repository
 

@@ -4,7 +4,7 @@ import type { BrushKind, Participant, ShapeFill, ShapeKind, ShapeOutline } from 
 import type { SessionState } from '@tinta/multiplayer';
 import { detectLanguage, type Language } from '../i18n/index.js';
 import { CUSTOM_COLOR_SLOTS } from './palette.js';
-import { loadPrefs } from './prefs.js';
+import { loadPrefs, type UiStyle } from './prefs.js';
 
 export type ToolId = 'select' | 'pencil' | 'fill' | 'text' | 'eraser' | 'picker' | 'magnifier' | 'brush' | 'shape';
 export type SelectionMode = 'rectangle' | 'free-form';
@@ -83,6 +83,7 @@ export interface AppState {
 
   fileName: string | null;
   theme: ThemePref;
+  uiStyle: UiStyle;
   language: Language;
   displayName: string;
   settingsOpen: boolean;
@@ -91,6 +92,9 @@ export interface AppState {
 }
 
 const prefs = loadPrefs();
+
+/** Whether the user (or a past run) already chose a look; otherwise App detects Windows 10. */
+export const uiStyleChosen = prefs.uiStyle !== undefined;
 
 export const initialSession = (selfId: string): SessionState => ({
   role: 'solo',
@@ -149,6 +153,7 @@ export const useApp = create<AppState>()(
 
     fileName: null,
     theme: prefs.theme ?? 'system',
+    uiStyle: prefs.uiStyle ?? 'modern',
     language: prefs.language ?? detectLanguage(),
     displayName: prefs.displayName ?? '',
     settingsOpen: false,

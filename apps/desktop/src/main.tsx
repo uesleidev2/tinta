@@ -13,6 +13,7 @@ import './styles/status-bar.css';
 import './styles/collab.css';
 import './styles/dialog.css';
 import './styles/settings.css';
+import './styles/classic.css';
 
 setLogLevel(import.meta.env.DEV ? 'debug' : 'info');
 

@@ -9,6 +9,25 @@ export interface Prefs {
   language?: Language;
   displayName?: string;
   customColors?: Array<string | null>;
+  uiStyle?: UiStyle;
+}
+
+export type UiStyle = 'modern' | 'classic';
+
+/**
+ * True on Windows 10 (Chromium reports platformVersion 1-12 there, 13+ on Windows 11), so first-time
+ * Windows 10 users start in the look they know.
+ */
+export async function isWindows10(): Promise<boolean> {
+  const data = (navigator as Navigator & { userAgentData?: { platform: string; getHighEntropyValues(hints: string[]): Promise<{ platformVersion?: string }> } }).userAgentData;
+  if (!data || data.platform !== 'Windows') return false;
+  try {
+    const { platformVersion = '' } = await data.getHighEntropyValues(['platformVersion']);
+    const major = Number.parseInt(platformVersion.split('.')[0] ?? '', 10);
+    return major > 0 && major < 13;
+  } catch {
+    return false;
+  }
 }
 
 export function loadPrefs(): Prefs {

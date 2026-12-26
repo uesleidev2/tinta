@@ -14,6 +14,9 @@ import { TextEditor } from './TextEditor.js';
 const PAD_X = 48;
 const PAD_LEFT_SLIDERS = 140;
 const PAD_Y = 40;
+/** Classic Paint pins the picture 5px from the workspace's top-left corner. */
+const CLASSIC_PAD = 5;
+const CLASSIC_HANDLE_ROOM = 24;
 
 export function Workspace() {
   const editor = useEditor();
@@ -25,6 +28,7 @@ export function Workspace() {
   const canvas = useApp((s) => s.canvasSize);
   const tool = useApp((s) => s.tool);
   const showGrid = useApp((s) => s.showGrid);
+  const classic = useApp((s) => s.uiStyle) === 'classic';
 
   useEffect(() => {
     if (!scroller.current || !base.current || !overlay.current) return;
@@ -40,7 +44,10 @@ export function Workspace() {
     const el = scroller.current;
     if (!el) return;
     const { width, height } = getApp().canvasSize;
-    const z = Math.min((el.clientWidth - PAD_LEFT_SLIDERS - PAD_X) / width, (el.clientHeight - PAD_Y * 2) / height);
+    const z =
+      getApp().uiStyle === 'classic'
+        ? Math.min((el.clientWidth - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / width, (el.clientHeight - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / height)
+        : Math.min((el.clientWidth - PAD_LEFT_SLIDERS - PAD_X) / width, (el.clientHeight - PAD_Y * 2) / height);
     setApp({ zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(z * 1000) / 1000)) });
   }, []);
 
@@ -115,7 +122,10 @@ export function Workspace() {
 
   const w = canvas.width * zoom;
   const h = canvas.height * zoom;
-  const slidersVisible = tool === 'pencil' || tool === 'brush' || tool === 'eraser' || tool === 'shape';
+  const slidersVisible = !classic && (tool === 'pencil' || tool === 'brush' || tool === 'eraser' || tool === 'shape');
+  const padding = classic
+    ? `${CLASSIC_PAD}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_PAD}px`
+    : `${PAD_Y}px ${PAD_X}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px`;
 
   return (
     <div className="workspace-wrap">
@@ -129,7 +139,7 @@ export function Workspace() {
           editor.session.sendCursor({ x: 0, y: 0, visible: false });
         }}
       >
-        <div className="workspace__stage" style={{ padding: `${PAD_Y}px ${PAD_X}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px` }}>
+        <div className="workspace__stage" style={{ padding }}>
           <div
             ref={frame}
             className="canvas-frame"
@@ -153,7 +163,7 @@ export function Workspace() {
           </div>
         </div>
       </div>
-      <SideSliders />
+      {!classic && <SideSliders />}
       <Notices />
     </div>
   );

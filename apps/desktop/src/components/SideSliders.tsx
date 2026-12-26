@@ -3,7 +3,7 @@ import { useT } from '../i18n/runtime.js';
 import { getApp, setApp, sizeKeyFor, useApp, type ToolId } from '../state/store.js';
 import { OpacityIcon, SizeLinesIcon } from '../ui/icons.js';
 
-const SIZE_RANGE: Record<'pencil' | 'brush' | 'eraser' | 'shape', [number, number]> = {
+export const SIZE_RANGE: Record<'pencil' | 'brush' | 'eraser' | 'shape', [number, number]> = {
   pencil: [1, 10],
   brush: [1, 100],
   eraser: [1, 100],

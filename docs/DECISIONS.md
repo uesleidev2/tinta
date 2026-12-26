@@ -64,3 +64,11 @@ its tool (lifted bitmap plus vacated area) until the host commits it.
 
 ### D15. Guest ping carries RTT
 `GuestMessage.ping.rttMs` lets the host publish each guest's round trip in the participants list.
+
+### D16. Classic (Windows 10) look as a second shell, not a theme
+The Windows 10 Paint look swaps the chrome components (title strip with quick access toolbar, ribbon with File menu
+and Home/View/Text tabs, status bar) and adds `styles/classic.css` scoped to `[data-ui='classic']`; the editor,
+tools, document model, dialogs and multiplayer are shared, so mixed rooms behave identically. It is a preference
+(`uiStyle` in `tinta.prefs.v1`); with no saved choice, Chromium's `userAgentData` platformVersion (1–12 on
+Windows 10, 13+ on Windows 11) picks the classic look for Windows 10. The classic look is always light, like the
+original. Its icons are drawn for Tinta (`ui/classic-icons.tsx`); no Windows assets are used.

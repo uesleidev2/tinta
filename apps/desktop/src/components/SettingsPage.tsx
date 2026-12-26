@@ -11,6 +11,7 @@ export function SettingsPage() {
   const theme = useApp((s) => s.theme);
   const language = useApp((s) => s.language);
   const name = useApp((s) => s.displayName);
+  const uiStyle = useApp((s) => s.uiStyle);
   const themes: Array<[ThemePref, string]> = [
     ['light', t('settings.themeLight')],
     ['dark', t('settings.themeDark')],
@@ -27,11 +28,24 @@ export function SettingsPage() {
         </div>
 
         <section className="settings-card">
+          <h2 className="settings-card__title">{t('settings.ui')}</h2>
+          <div className="radio-group" role="radiogroup" aria-label={t('settings.ui')}>
+            {(['modern', 'classic'] as const).map((value) => (
+              <label key={value} className="radio">
+                <input type="radio" name="ui" checked={uiStyle === value} onChange={() => setApp({ uiStyle: value })} />
+                <span>{t(value === 'modern' ? 'settings.uiModern' : 'settings.uiClassic')}</span>
+              </label>
+            ))}
+          </div>
+          <p className="settings-card__text">{t('settings.uiHint')}</p>
+        </section>
+
+        <section className="settings-card">
           <h2 className="settings-card__title">{t('settings.appearance')}</h2>
           <div className="radio-group" role="radiogroup" aria-label={t('settings.appearance')}>
             {themes.map(([value, label]) => (
               <label key={value} className="radio">
-                <input type="radio" name="theme" checked={theme === value} onChange={() => setApp({ theme: value })} />
+                <input type="radio" name="theme" disabled={uiStyle === 'classic'} checked={theme === value} onChange={() => setApp({ theme: value })} />
                 <span>{label}</span>
               </label>
             ))}

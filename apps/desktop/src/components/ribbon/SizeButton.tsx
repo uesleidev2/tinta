@@ -4,7 +4,7 @@ import { getApp, setApp, sizeKeyFor, useApp } from '../../state/store.js';
 import { Flyout } from '../../ui/Flyout.js';
 import { SizeLargeIcon } from '../../ui/icons.js';
 
-const PRESETS: Record<'pencil' | 'brush' | 'eraser' | 'shape', number[]> = {
+export const SIZE_PRESETS: Record<'pencil' | 'brush' | 'eraser' | 'shape', number[]> = {
   pencil: [1, 2, 3, 4],
   brush: [1, 3, 5, 8, 12, 20],
   eraser: [4, 6, 8, 10, 16, 24],
@@ -35,7 +35,7 @@ export function SizeButton() {
         <SizeLargeIcon />
       </button>
       <Flyout anchor={ref.current} open={open} onClose={() => setOpen(false)} ignore={[ref.current]} className="menu size-menu" role="menu" label={t('shape.size')}>
-        {PRESETS[key].map((size) => (
+        {SIZE_PRESETS[key].map((size) => (
           <button
             key={size}
             type="button"

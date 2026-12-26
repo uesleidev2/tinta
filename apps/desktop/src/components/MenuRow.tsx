@@ -133,6 +133,8 @@ export function MenuRow() {
       { type: 'item', id: 'cursors', label: t('view.cursors'), checked: showCursors, onSelect: () => setApp({ showCursors: !getApp().showCursors }) },
       { type: 'separator' },
       { type: 'item', id: 'fullscreen', label: t('view.fullscreen'), icon: <FullscreenIcon />, shortcut: 'F11', onSelect: toggleFullscreen },
+      { type: 'separator' },
+      { type: 'item', id: 'classic', label: t('view.classicLook'), onSelect: () => setApp({ uiStyle: 'classic' }) },
     ],
   };
 
