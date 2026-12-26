@@ -5,15 +5,38 @@ import { AssetStore } from '../src/document/assets.js';
 import { PaintDocument, type DocumentDeps } from '../src/document/document.js';
 import type { Surface } from '../src/render/types.js';
 
+interface FakeContext {
+  surface: FakeSurface;
+  globalAlpha: number;
+  globalCompositeOperation: string;
+  save(): void;
+  restore(): void;
+  drawImage(source: FakeSurface): void;
+}
+
 interface FakeSurface {
   width: number;
   height: number;
   content: string[];
-  getContext(): { surface: FakeSurface };
+  getContext(): FakeContext;
 }
 
 function fakeSurface(width: number, height: number, content: string[] = []): FakeSurface {
-  const s: FakeSurface = { width, height, content, getContext: () => ({ surface: s }) };
+  const s: FakeSurface = {
+    width,
+    height,
+    content,
+    getContext: () => ({
+      surface: s,
+      globalAlpha: 1,
+      globalCompositeOperation: 'source-over',
+      save() {},
+      restore() {},
+      drawImage(source: FakeSurface) {
+        s.content.push(...source.content);
+      },
+    }),
+  };
   return s;
 }
 
@@ -196,5 +219,121 @@ describe('PaintDocument', () => {
     await doc.commit([a]);
     await doc.commit([a]);
     expect(content(doc)).toEqual(['#000001']);
+  });
+
+  describe('layers', () => {
+    const layerContent = (doc: PaintDocument, id: string) =>
+      ((doc.layerSurface(id) as unknown as FakeSurface | null)?.content ?? []).filter((x) => !x.startsWith('bg'));
+    const onLayer = (color: string, layer: string): StrokeOp => ({ ...stroke(color), layer });
+
+    it('paints draw ops into their layer and composites bottom to top', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      const bottom = doc.layers[0]!.id;
+      await doc.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' }),
+        c('alice00', onLayer('#000002', 'layer00001')),
+        c('alice00', stroke('#000001')),
+      ]);
+      expect(doc.layers.map((l) => l.id)).toEqual([bottom, 'layer00001']);
+      expect(layerContent(doc, bottom)).toEqual(['#000001']);
+      expect(layerContent(doc, 'layer00001')).toEqual(['#000002']);
+      expect(content(doc)).toEqual(['#000001', '#000002']);
+    });
+
+    it('skips hidden layers in the composite and ignores ops on missing layers', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      await doc.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' }),
+        c('alice00', onLayer('#000002', 'layer00001')),
+        c('alice00', { kind: 'set-layer', layer: 'layer00001', visible: false }),
+        c('alice00', onLayer('#000003', 'nolayer001')),
+      ]);
+      expect(doc.layers[1]!.visible).toBe(false);
+      expect(content(doc)).toEqual([]);
+    });
+
+    it('undoing a delete restores the layer with its pixels', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      await doc.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' }),
+        c('alice00', onLayer('#000002', 'layer00001')),
+      ]);
+      const del = c('alice00', { kind: 'delete-layer', layer: 'layer00001' });
+      await doc.commit([del]);
+      expect(doc.layers).toHaveLength(1);
+      await doc.commit([c('alice00', { kind: 'undo', target: del.id })]);
+      expect(doc.layers).toHaveLength(2);
+      expect(layerContent(doc, 'layer00001')).toEqual(['#000002']);
+    });
+
+    it('never deletes the last layer', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      await doc.commit([c('alice00', { kind: 'delete-layer', layer: doc.layers[0]!.id })]);
+      expect(doc.layers).toHaveLength(1);
+    });
+
+    it('moves, duplicates and merges down', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      const bottom = doc.layers[0]!.id;
+      await doc.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' }),
+        c('alice00', onLayer('#000002', 'layer00001')),
+        c('alice00', { kind: 'duplicate-layer', source: 'layer00001', layer: 'layer00002', name: 'copy' }),
+        c('alice00', onLayer('#000003', 'layer00002')),
+        c('alice00', { kind: 'move-layer', layer: 'layer00002', index: 0 }),
+      ]);
+      expect(doc.layers.map((l) => l.id)).toEqual(['layer00002', bottom, 'layer00001']);
+      expect(layerContent(doc, 'layer00002')).toEqual(['#000002', '#000003']);
+      await doc.commit([c('alice00', { kind: 'merge-down', layer: 'layer00001' })]);
+      expect(doc.layers.map((l) => l.id)).toEqual(['layer00002', bottom]);
+      expect(layerContent(doc, bottom)).toEqual(['#000002']);
+    });
+
+    it('applies canvas ops to every layer, with background only on the bottom one', async () => {
+      const calls: Array<boolean | undefined> = [];
+      const deps = makeDeps();
+      const inner = deps.rasterizer.renderCanvasOp;
+      deps.rasterizer.renderCanvasOp = (source, op, env, fill) => {
+        calls.push(fill);
+        return inner(source, op, env, fill);
+      };
+      const doc = PaintDocument.blank(deps, 10, 10);
+      await doc.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' }),
+        c('alice00', { kind: 'resize-canvas', width: 20, height: 20, offsetX: 0, offsetY: 0, background: '#ffffff' }),
+      ]);
+      expect(calls).toEqual([true, false]);
+      expect(doc.layers.map((l) => doc.layerSurface(l.id)!.width)).toEqual([20, 20]);
+    });
+
+    it('new-document resets to one layer named after the op', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      await doc.commit([c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' })]);
+      const reset = c('alice00', { kind: 'new-document', width: 10, height: 10, background: '#ffffff' });
+      await doc.commit([reset]);
+      expect(doc.layers.map((l) => l.id)).toEqual([reset.id]);
+    });
+
+    it('round-trips the layer stack through snapshots', async () => {
+      const host = PaintDocument.blank(makeDeps(), 10, 10);
+      await host.commit([
+        c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: 'top' }),
+        c('alice00', onLayer('#000002', 'layer00001')),
+        c('alice00', { kind: 'set-layer', layer: 'layer00001', opacity: 0.5 }),
+      ]);
+      const guest = PaintDocument.blank(makeDeps(), 1, 1);
+      await guest.sync(await host.getSync({ docId: null, lastSeq: null }));
+      expect(guest.layers).toEqual(host.layers);
+      expect(layerContent(guest, 'layer00001')).toEqual(['#000002']);
+    });
+
+    it('emits a layers change when the stack changes', async () => {
+      const doc = PaintDocument.blank(makeDeps(), 10, 10);
+      const changes: string[] = [];
+      doc.on((ch) => changes.push(ch.type));
+      await doc.commit([c('alice00', stroke('#000001'))]);
+      await doc.commit([c('alice00', { kind: 'add-layer', layer: 'layer00001', index: 1, name: '' })]);
+      expect(changes).toEqual(['pixels', 'layers', 'pixels']);
+    });
   });
 });

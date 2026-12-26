@@ -269,6 +269,17 @@ export class SelectTool implements Tool {
     this.setRect({ x: 0, y: 0, width: doc.width, height: doc.height }, null);
   }
 
+  /** The selected area (after commiting any move) and its outline, or null. */
+  region(): { rect: Rect; mask: number[] | null } | null {
+    if (!this.rect) return null;
+    const floating = this.floating;
+    const rect = roundRect(floating ? floating.target : this.rect);
+    const mask = floating ? null : this.mask;
+    const doc = this.editor.doc;
+    const area = clampRectTo(rect, doc.width, doc.height);
+    return area && area.width >= 1 && area.height >= 1 ? { rect: area, mask } : null;
+  }
+
   /**
    * Selects everything except the current selection: one polygon tracing the canvas edge and then the old
    * outline in the opposite direction, so it reads as a hole under both even-odd and nonzero filling.
@@ -299,7 +310,7 @@ export class SelectTool implements Tool {
       polygonPath(ctx, mask, -area.x, -area.y);
       ctx.clip('evenodd');
     }
-    ctx.drawImage(doc.surface, -area.x, -area.y);
+    ctx.drawImage(this.editor.activeLayerSurface, -area.x, -area.y);
     const image = ctx.getImageData(0, 0, area.width, area.height);
     const d = image.data;
     for (let i = 0; i < d.length; i += 4) {
@@ -377,7 +388,7 @@ export class SelectTool implements Tool {
         polygonPath(ctx, this.mask, -rect.x, -rect.y);
         ctx.clip('evenodd');
       }
-      ctx.drawImage(this.editor.doc.surface, -rect.x, -rect.y);
+      ctx.drawImage(this.editor.activeLayerSurface, -rect.x, -rect.y);
     }
     return surfaceToBlob(out, 'image/png');
   }
@@ -423,7 +434,7 @@ export class SelectTool implements Tool {
       polygonPath(ctx, this.mask, -source.x, -source.y);
       ctx.clip('evenodd');
     }
-    ctx.drawImage(this.editor.doc.surface, -source.x, -source.y);
+    ctx.drawImage(this.editor.activeLayerSurface, -source.x, -source.y);
     this.floating = { source, mask: this.mask, target: { ...source }, rotation: 0, flipX: false, flipY: false, bitmap, asset: null, duplicate };
     this.syncFloating();
   }
@@ -441,15 +452,18 @@ export class SelectTool implements Tool {
   private floatingDrawer(f: Floating, vacateColor: string | null) {
     const bitmap = this.displayBitmap(f);
     const snapshot = { ...f, target: { ...f.target } };
+    const clear = this.editor.onUpperLayer;
     return (ctx: Context2D) => {
       if (snapshot.source && vacateColor) {
         ctx.fillStyle = vacateColor;
+        if (clear) ctx.globalCompositeOperation = 'destination-out';
         if (snapshot.mask) {
           polygonPath(ctx, snapshot.mask);
           ctx.fill('evenodd');
         } else {
           ctx.fillRect(snapshot.source.x, snapshot.source.y, snapshot.source.width, snapshot.source.height);
         }
+        ctx.globalCompositeOperation = 'source-over';
       }
       drawTransformed(ctx, bitmap, snapshot.target, snapshot.rotation, snapshot.flipX, snapshot.flipY);
     };

@@ -13,6 +13,7 @@ import {
   DEFAULT_CANVAS_WIDTH,
   isDrawOp,
   type CanvasTransform,
+  type LayerId,
   type CommittedOp,
   type DocumentOp,
   type DrawOp,
@@ -31,6 +32,7 @@ const log = createLogger('editor');
 
 /** Ops that can be drawn optimistically on the overlay because they don't depend on underlying pixels. */
 function isOverlaySafe(op: DrawOp): boolean {
+  if (op.kind === 'stroke' && op.replace) return false;
   return op.kind === 'stroke' || op.kind === 'shape' || op.kind === 'text' || op.kind === 'image' || op.kind === 'erase-region';
 }
 
@@ -61,12 +63,14 @@ export class Editor {
   constructor() {
     this.doc = createBrowserDocument(DEFAULT_CANVAS_WIDTH, DEFAULT_CANVAS_HEIGHT);
     this.overlay = new Overlay({ renderOp }, () => this.doc.renderEnv);
+    this.overlay.setLocalLayerResolver(() => getApp().activeLayer || undefined);
     this.view = new CanvasView(() => this.doc, this.overlay);
     this.tools = createTools(this);
     this.session = createSoloSession({ selfId: this.selfId, startSeq: 0, history: [] });
     this.bindDocument();
     this.bindSession(this.session);
     setApp({ canvasSize: { width: this.doc.width, height: this.doc.height } });
+    this.syncLayers();
     syncToolSettings(this);
   }
 
@@ -119,14 +123,72 @@ export class Editor {
 
   // ---- ops ---------------------------------------------------------------------------------
 
-  submit(op: DocumentOp, options: SubmitOptions = {}): OpId {
+  submit(input: DocumentOp, options: SubmitOptions = {}): OpId {
+    const op = isDrawOp(input) ? this.targetLayer(input) : input;
     const envelope: OpEnvelope = { id: options.id ?? createId(), author: this.selfId, op };
     this.pendingEnvelopes.push(envelope);
-    if (options.pending) this.overlay.addPending(envelope.id, options.pending);
+    const layer = isDrawOp(op) ? op.layer : undefined;
+    if (options.pending) this.overlay.addPending(envelope.id, options.pending, layer);
     else if (isDrawOp(op) && isOverlaySafe(op)) this.overlay.addPending(envelope.id, op);
     this.session.submit(envelope);
     this.refreshHistoryState();
     return envelope.id;
+  }
+
+  // ---- layers ------------------------------------------------------------------------------
+
+  /** True when the active layer is not the bottom one: erasing there makes pixels transparent. */
+  get onUpperLayer(): boolean {
+    return this.doc.layerIndex(getApp().activeLayer) !== 0;
+  }
+
+  /** Pixels of the active layer (what selection, invert and copy read). */
+  get activeLayerSurface() {
+    return this.doc.layerSurface(getApp().activeLayer) ?? this.doc.surface;
+  }
+
+  /** Puts a draw op on the active layer; on upper layers erasing ops clear to transparent. */
+  private targetLayer<T extends DrawOp>(op: T): T {
+    const layer = op.layer ?? getApp().activeLayer;
+    const out = { ...op, layer } as T;
+    if (this.doc.layerIndex(layer) === 0) return out;
+    if (out.kind === 'stroke' && out.tool === 'eraser' && !out.replace) return { ...out, erase: true };
+    if (out.kind === 'erase-region') return { ...out, clear: true };
+    if (out.kind === 'selection' && out.vacateColor) return { ...out, clearSource: true };
+    return out;
+  }
+
+  /** Layers this person created that the host has not committed yet (they may already be active). */
+  private pendingLayerIds(): Set<LayerId> {
+    const ids = new Set<LayerId>();
+    for (const envelope of this.pendingEnvelopes) {
+      const op = envelope.op;
+      if (op.kind === 'add-layer' || op.kind === 'duplicate-layer') ids.add(op.layer);
+      if (op.kind === 'new-document') ids.add(envelope.id);
+    }
+    return ids;
+  }
+
+  setActiveLayer(id: LayerId): void {
+    if (id === getApp().activeLayer) return;
+    this.finishTool();
+    setApp({ activeLayer: id });
+    this.overlay.invalidate();
+  }
+
+  private lastActiveIndex = 0;
+
+  /** Mirrors the document's layers into the store, keeping the active layer valid. */
+  private syncLayers(): void {
+    const layers = this.doc.layers;
+    let active = getApp().activeLayer;
+    const index = layers.findIndex((l) => l.id === active);
+    if (index >= 0) this.lastActiveIndex = index;
+    else if (!this.pendingLayerIds().has(active)) {
+      active = layers[Math.min(this.lastActiveIndex, layers.length - 1)]!.id;
+      this.lastActiveIndex = layers.findIndex((l) => l.id === active);
+    }
+    setApp({ layers, activeLayer: active });
   }
 
   shareAsset(asset: Asset): Promise<void> {
@@ -184,6 +246,8 @@ export class Editor {
           this.view.syncSize();
           setApp({ canvasSize: { width: this.doc.width, height: this.doc.height } });
         }
+        if (change.type === 'layers' || change.type === 'reset') this.syncLayers();
+        if (change.type === 'pixels') setApp({ pixelsVersion: getApp().pixelsVersion + 1 });
         this.view.invalidateBase();
       }),
     );
@@ -197,6 +261,7 @@ export class Editor {
     this.bindDocument();
     this.view.syncSize();
     setApp({ canvasSize: { width: doc.width, height: doc.height } });
+    this.syncLayers();
     this.refreshHistoryState();
   }
 
@@ -267,8 +332,11 @@ export class Editor {
 
   newDocument(width = DEFAULT_CANVAS_WIDTH, height = DEFAULT_CANVAS_HEIGHT): void {
     this.tool.cancel();
-    this.submit({ kind: 'new-document', width, height, background: '#ffffff' });
+    // The new document's single layer is named after the op, so later ops can target it right away.
+    const id = this.submit({ kind: 'new-document', width, height, background: '#ffffff' });
+    setApp({ activeLayer: id });
   }
+
 
   /** Current size-slider value for the active tool family. */
   get activeSize(): number {

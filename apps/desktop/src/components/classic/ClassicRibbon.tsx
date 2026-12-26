@@ -5,7 +5,7 @@ import { toggleFullscreen, zoomBy } from '../../editor/shortcuts.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
 import { useT } from '../../i18n/runtime.js';
 import { CUSTOM_COLOR_SLOTS, PALETTE } from '../../state/palette.js';
-import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor, useApp, type ColorSlot, type TextSettings, type ToolId } from '../../state/store.js';
+import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor, useApp, type ColorSlot, type ToolId } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import type { MenuEntry } from '../../ui/Menu.js';
 import { BRUSH_ICON, ShapeIcon } from '../../ui/icons.js';
@@ -13,20 +13,17 @@ import * as I from '../../ui/classic-icons.js';
 import { CollabButton } from '../collab/CollabButton.js';
 import { SIZE_PRESETS } from '../ribbon/SizeButton.js';
 import { BigButton, BigDropdown, BigSplit, CGroup, CheckRow, SmallButton, SmallDropdown } from './parts.js';
+import { FontBoxes, updateText } from '../ribbon/TextGroup.js';
+import { removeBackground } from '../../editor/remove-background.js';
 import { ClassicFileMenu } from './ClassicFileMenu.js';
 
 type Tab = 'home' | 'view' | 'text';
 
-const FONTS = ['Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Comic Sans MS', 'Consolas', 'Courier New', 'Georgia', 'Impact', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
-const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72, 96, 144];
 
 function report(error: unknown): void {
   pushNotice('error', error instanceof Error ? error.message : String(error));
 }
 
-function updateText(patch: Partial<TextSettings>): void {
-  setApp({ text: { ...getApp().text, ...patch } });
-}
 
 function ClipboardGroup() {
   const t = useT();
@@ -59,6 +56,7 @@ function ClipboardGroup() {
 function ImageGroup() {
   const t = useT();
   const editor = useEditor();
+  const removing = useApp((s) => s.backgroundTask) !== null;
   const tool = useApp((s) => s.tool);
   const mode = useApp((s) => s.selectionMode);
   const transparent = useApp((s) => s.transparentSelection);
@@ -98,6 +96,9 @@ function ImageGroup() {
             { type: 'item', id: 'fh', label: t('image.flipHorizontal'), icon: <I.FlipHorizontalIcon />, onSelect: () => actions.flip(editor, true) },
           ]}
         />
+      </div>
+      <div className="cl-stack">
+        <SmallButton label={t('classic.removeBg')} tooltip={t('image.removeBackground')} icon={<I.RemoveBackgroundSmallIcon />} disabled={removing} onClick={() => void removeBackground(editor, t).catch(report)} />
       </div>
     </CGroup>
   );
@@ -358,7 +359,18 @@ function HomeTab() {
       <ShapesGroup />
       <SizeGroup />
       <ColorsGroup />
+      <LayersGroup />
     </>
+  );
+}
+
+function LayersGroup() {
+  const t = useT();
+  const open = useApp((s) => s.layersOpen);
+  return (
+    <CGroup label="" className="cl-group--layers">
+      <BigButton label={t('layers.title')} icon={<I.LayersLargeIcon />} selected={open} onClick={() => setApp({ layersOpen: !getApp().layersOpen })} />
+    </CGroup>
   );
 }
 
@@ -407,20 +419,7 @@ function TextTab() {
       <CGroup label={t('classic.font')} className="cl-group--font">
         <div className="cl-font">
           <div className="cl-font__row">
-            <select className="cl-combo cl-combo--font" aria-label={t('text.font')} value={text.fontFamily} onChange={(e) => updateText({ fontFamily: e.target.value })} style={{ fontFamily: text.fontFamily }}>
-              {FONTS.map((f) => (
-                <option key={f} value={f} style={{ fontFamily: f }}>
-                  {f}
-                </option>
-              ))}
-            </select>
-            <select className="cl-combo cl-combo--size" aria-label={t('text.size')} value={text.fontSize} onChange={(e) => updateText({ fontSize: Number(e.target.value) })}>
-              {FONT_SIZES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <FontBoxes className="cl-combo" />
           </div>
           <div className="cl-font__row">
             {toggle('bold', t('text.bold'), <b>{pt ? 'N' : 'B'}</b>, 'Ctrl+B')}

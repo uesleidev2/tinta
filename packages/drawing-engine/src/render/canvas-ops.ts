@@ -23,19 +23,22 @@ function drawTransformed(target: Surface, source: Surface, matrix: Matrix, smoot
   ctx.restore();
 }
 
-/** Produces the bitmap that replaces `source` after a canvas op. Never mutates `source`. */
-export function renderCanvasOp(source: Surface, op: CanvasOp, env: RenderEnv): Surface {
+/**
+ * Produces the bitmap that replaces `source` after a canvas op. Never mutates `source`.
+ * `fillBackground` is false for upper layers, whose new area stays transparent.
+ */
+export function renderCanvasOp(source: Surface, op: CanvasOp, env: RenderEnv, fillBackground = true): Surface {
   switch (op.kind) {
     case 'new-document':
       return blank(env, op.width, op.height, op.background);
     case 'resize-canvas': {
-      const out = blank(env, op.width, op.height, op.background);
+      const out = blank(env, op.width, op.height, fillBackground ? op.background : null);
       drawTransformed(out, source, [1, 0, 0, 1, Math.round(op.offsetX), Math.round(op.offsetY)], false);
       return out;
     }
     case 'scale-canvas': {
       const layout = scaleSkewLayout(source.width, source.height, op.width, op.height, op.skewX, op.skewY);
-      const out = blank(env, layout.width, layout.height, op.background);
+      const out = blank(env, layout.width, layout.height, fillBackground ? op.background : null);
       drawTransformed(out, source, layout.matrix, true);
       return out;
     }

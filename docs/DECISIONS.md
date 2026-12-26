@@ -70,5 +70,21 @@ The Windows 10 Paint look swaps the chrome components (title strip with quick ac
 and Home/View/Text tabs, status bar) and adds `styles/classic.css` scoped to `[data-ui='classic']`; the editor,
 tools, document model, dialogs and multiplayer are shared, so mixed rooms behave identically. It is a preference
 (`uiStyle` in `tinta.prefs.v1`); with no saved choice, Chromium's `userAgentData` platformVersion (1–12 on
-Windows 10, 13+ on Windows 11) picks the classic look for Windows 10. The classic look is always light, like the
-original. Its icons are drawn for Tinta (`ui/classic-icons.tsx`); no Windows assets are used.
+Windows 10, 13+ on Windows 11) picks the classic look for Windows 10. Both looks get the same features (layers, remove background, light and
+dark themes); the classic one keeps the Windows 10 layout with a Windows-10-style dark palette. Its icons are drawn for Tinta (`ui/classic-icons.tsx`); no Windows assets are used.
+
+### D17. Layers as document state; protocol v2
+The document is a stack of layers (bottom = background, at most `MAX_LAYERS` = 32). Layer changes are ops
+(`add-layer`, `delete-layer`, `duplicate-layer`, `move-layer`, `set-layer` for name/visibility/opacity,
+`merge-down`) ordered by the host like every other op, so per-person undo covers them. Draw ops carry an optional
+`layer` id (missing means the background, so v1-shaped ops still render). On upper layers, erasing paints
+transparency: strokes get `erase`, region erases `clear`, and a moved selection `clearSource`. Only the bottom layer
+fills with the background color on new/resize. Snapshots carry every layer (`FloorLayer`), and the protocol version
+is 2, so v1 clients are refused at join instead of desyncing.
+
+### D18. Remove background shares pixels, not a model run
+Background removal runs a segmentation model in the browser of the person who clicks it (lazy chunk, worker), then
+submits an `alpha-mask` op whose mask is a shared PNG asset applied with `destination-in` to the target layer. Every
+peer applies the same mask, so results match without each peer running the model (models are not bit-exact across
+GPUs and backends).
+

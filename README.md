@@ -48,19 +48,22 @@ More in [apps/server/README.md](apps/server/README.md).
 
 ## What works
 
-- Pencil, nine brushes, eraser, fill, color picker, magnifier, text with font/size/bold/italic/underline/strikethrough/background
+- Pencil, nine brushes, eraser (right-drag is Paint's color eraser: Color 1 becomes Color 2), fill, color picker, magnifier, text with font/size/bold/italic/underline/strikethrough/background
 - 23 shapes with outline/fill options; shapes stay editable (move/resize) until you click away; curve and polygon
 - Rectangle and free-form selection: move, resize, Ctrl+drag to duplicate, rotate, flip, delete, crop, transparent selection
 - Cut/copy/paste (system clipboard and in-app), import an image to the canvas, open an image
 - Save to PNG/JPEG/WEBP (real Save when the browser supports the File System Access API, otherwise a download), Share
 - Resize canvas by dragging handles or in Image properties; Resize and skew; rotate and flip the image
+- Layers like Paint 11: add, duplicate, delete, reorder by dragging, hide, opacity, merge down; erasing on upper
+  layers makes them transparent
+- Remove background (runs in your browser; the result is shared with everyone in the room)
 - Palette, custom colors, color editor; size and opacity sliders; zoom, fit, gridlines, full screen; light and dark themes
 - Multiplayer: rooms with codes and invite links, live stroke previews, named cursors, per-person undo/redo,
   join/leave notices, reconnection, host-ended handling (guests keep their copy), relay fallback
 - English and Portuguese (follows the browser language; changeable in Settings)
 - Two looks: Windows 11 Paint and classic Windows 10 Paint (ribbon with File/Home/View tabs, Color 1/Color 2,
   picture pinned top-left). Windows 10 users start in the classic look; switch in Settings → Interface or the View tab.
-  People in the same room can use different looks.
+  Both looks have the same features, including dark theme. People in the same room can use different looks.
 
 ## Repository
 

@@ -1,4 +1,4 @@
-import { HISTORY_LIMIT, isOpEnvelope, type CommittedOp, type OpId, type PeerId } from '@tinta/shared';
+import { HISTORY_LIMIT, isOpEnvelope, opAsset, type CommittedOp, type OpId, type PeerId } from '@tinta/shared';
 
 export type SubmitResult =
   | { status: 'accepted'; op: CommittedOp }
@@ -56,7 +56,7 @@ export class Sequencer {
       const owner = this.authors.get(op.target);
       if (owner === undefined) return { status: 'rejected', opId: id, reason: 'unknown-target' };
       if (owner !== author) return { status: 'rejected', opId: id, reason: 'not-owner' };
-    } else if (op.kind === 'image' && this.options.hasAsset && !this.options.hasAsset(op.asset)) {
+    } else if (opAsset(op) !== null && this.options.hasAsset && !this.options.hasAsset(opAsset(op)!)) {
       return { status: 'rejected', opId: id, reason: 'unknown-asset' };
     }
 

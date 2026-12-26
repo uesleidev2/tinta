@@ -1,4 +1,4 @@
-import { getContext, type Overlay, type PaintDocument } from '@tinta/drawing-engine';
+import { browserSurfaces, getContext, type Overlay, type PaintDocument, type Surface } from '@tinta/drawing-engine';
 
 interface Elements {
   scroller: HTMLElement;
@@ -22,6 +22,7 @@ export class CanvasView {
   private frame = 0;
   private baseDirty = true;
   private anchor: ZoomAnchor | null = null;
+  private scratch: Surface | null = null;
 
   constructor(
     private readonly getDocument: () => PaintDocument,
@@ -125,17 +126,41 @@ export class CanvasView {
     const el = this.elements;
     if (!el) return;
     const doc = this.getDocument();
-    if (this.baseDirty) {
+    const overlayDirty = this.overlay.isDirty;
+    if (this.baseDirty || overlayDirty) {
       this.baseDirty = false;
       const ctx = el.base.getContext('2d');
-      if (ctx) {
-        ctx.clearRect(0, 0, el.base.width, el.base.height);
-        ctx.drawImage(doc.surface, 0, 0);
-      }
+      if (ctx) this.paintLayers(ctx, doc);
     }
-    if (this.overlay.isDirty) {
+    if (overlayDirty) {
       const ctx = el.overlay.getContext('2d');
       if (ctx) this.overlay.render(ctx);
     }
+  }
+
+  /** Composites the layers, drawing each layer's local pending work inside it (at its depth, with its opacity). */
+  private paintLayers(ctx: CanvasRenderingContext2D, doc: PaintDocument): void {
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    for (const layer of doc.layerStack) {
+      if (!layer.visible || layer.opacity <= 0) continue;
+      const items = this.overlay.itemsFor(layer.id);
+      let source = layer.surface;
+      if (items.length > 0) {
+        const scratch = this.scratchFor(doc.width, doc.height);
+        const sctx = getContext(scratch);
+        sctx.clearRect(0, 0, scratch.width, scratch.height);
+        sctx.drawImage(layer.surface, 0, 0);
+        for (const item of items) this.overlay.drawItem(sctx, item);
+        source = scratch;
+      }
+      ctx.globalAlpha = layer.opacity;
+      ctx.drawImage(source, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private scratchFor(width: number, height: number): Surface {
+    if (!this.scratch || this.scratch.width !== width || this.scratch.height !== height) this.scratch = browserSurfaces.create(width, height);
+    return this.scratch;
   }
 }

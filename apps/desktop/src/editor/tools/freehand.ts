@@ -1,4 +1,4 @@
-import { IncrementalStroke, renderOp } from '@tinta/drawing-engine';
+import { IncrementalStroke, renderColorErasePreview, renderOp } from '@tinta/drawing-engine';
 import { createId, randomSeed, type StrokeOp, type StrokeTool } from '@tinta/shared';
 import { getApp } from '../../state/store.js';
 import type { Editor } from '../editor.js';
@@ -61,10 +61,14 @@ export class FreehandTool implements Tool {
       opacity: tool === 'eraser' ? 1 : state.opacity / 100,
       seed: randomSeed(),
       points: [round(p.x), round(p.y)],
+      layer: state.activeLayer,
+      ...(tool === 'eraser' && p.button === 2 ? { replace: state.primary } : tool === 'eraser' && this.editor.onUpperLayer ? { erase: true } : {}),
     };
     this.stroke = { id: createId(), op, sent: 0, straight: p.shift, buttonMask: p.button === 2 ? 2 : 1 };
     const doc = this.editor.doc;
-    if (!p.shift && IncrementalStroke.supports(op, doc.width, doc.height)) {
+    if (op.replace) {
+      this.editor.overlay.setLocal((ctx) => renderColorErasePreview(ctx, op, this.editor.activeLayerSurface, doc.renderEnv));
+    } else if (!p.shift && IncrementalStroke.supports(op, doc.width, doc.height)) {
       const preview = new IncrementalStroke(op, doc.width, doc.height, doc.renderEnv);
       this.editor.overlay.setLocal((ctx) => preview.draw(ctx));
     } else {
@@ -111,7 +115,10 @@ export class FreehandTool implements Tool {
     this.stroke = null;
     this.clearPreviewTimer();
     this.editor.overlay.setLocal(null);
-    this.editor.submit(stroke.op, { id: stroke.id });
+    const op = stroke.op;
+    const source = this.editor.activeLayerSurface;
+    const env = this.editor.doc.renderEnv;
+    this.editor.submit(op, op.replace ? { id: stroke.id, pending: (ctx) => renderColorErasePreview(ctx, op, source, env) } : { id: stroke.id });
   }
 
   finish(): void {

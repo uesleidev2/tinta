@@ -74,6 +74,7 @@ export class IncrementalStroke {
     this.update();
     ctx.save();
     ctx.globalAlpha = this.op.tool === 'eraser' ? 1 : this.op.opacity;
+    if (this.op.erase) ctx.globalCompositeOperation = 'destination-out';
     ctx.drawImage(this.surface, 0, 0);
     ctx.restore();
   }

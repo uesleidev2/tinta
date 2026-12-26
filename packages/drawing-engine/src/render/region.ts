@@ -49,18 +49,19 @@ export function polygonMask(points: readonly number[], rect: Rect): Uint8Array {
 }
 
 /** Paints an integer rect, or the part of it inside `mask`, with an opaque aliased color. */
-export function fillRegion(ctx: Context2D, rect: Rect, mask: readonly number[] | null, color: Color): void {
+export function fillRegion(ctx: Context2D, rect: Rect, mask: readonly number[] | null, color: Color | null): void {
   const area = intersectRect(roundRect(rect), canvasRect(ctx));
   if (isEmptyRect(area)) return;
   ctx.save();
   ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = color;
+  // A null color clears the region to transparent (upper layers).
+  ctx.globalCompositeOperation = color === null ? 'destination-out' : 'source-over';
+  ctx.fillStyle = color ?? '#000000';
   if (mask) polygonSpans(mask, area, (y, x0, x1) => ctx.fillRect(x0, y, x1 - x0, 1));
   else ctx.fillRect(area.x, area.y, area.width, area.height);
   ctx.restore();
 }
 
 export function renderEraseRegion(ctx: Context2D, op: EraseRegionOp): void {
-  fillRegion(ctx, op.rect, op.mask, op.color);
+  fillRegion(ctx, op.rect, op.mask, op.clear ? null : op.color);
 }

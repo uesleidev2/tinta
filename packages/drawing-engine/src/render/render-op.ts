@@ -1,4 +1,5 @@
 import type { DrawOp } from '@tinta/shared';
+import { renderAlphaMask } from './alpha-mask.js';
 import { renderFill } from './fill.js';
 import { renderImage } from './image.js';
 import { renderEraseRegion } from './region.js';
@@ -33,6 +34,9 @@ export function renderOp(ctx: Context2D, op: DrawOp, env: RenderEnv): void {
         break;
       case 'erase-region':
         renderEraseRegion(ctx, op);
+        break;
+      case 'alpha-mask':
+        renderAlphaMask(ctx, op, env);
         break;
     }
   } finally {

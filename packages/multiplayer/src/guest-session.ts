@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VERSION,
   createLogger,
+  opAsset,
   parseHostMessage,
   sanitizeName,
   type Asset,
@@ -430,8 +431,9 @@ class GuestSessionImpl implements GuestSession {
     if (!link || this.outbox.size === 0) return;
     this.log.info(`resubmitting ${this.outbox.size} unacknowledged op(s)`);
     for (const envelope of this.outbox.values()) {
-      if (envelope.op.kind === 'image') {
-        const asset = this.sharedAssets.get(envelope.op.asset);
+      const assetId = opAsset(envelope.op);
+      if (assetId) {
+        const asset = this.sharedAssets.get(assetId);
         if (asset) link.send({ t: 'asset', asset }, true);
       }
       link.send({ t: 'submit', envelope }, true);
@@ -466,7 +468,10 @@ class GuestSessionImpl implements GuestSession {
   private pruneAssets(): void {
     if (this.sharedAssets.size === 0) return;
     const referenced = new Set<string>();
-    for (const { op } of this.outbox.values()) if (op.kind === 'image') referenced.add(op.asset);
+    for (const { op } of this.outbox.values()) {
+      const asset = opAsset(op);
+      if (asset) referenced.add(asset);
+    }
     for (const id of [...this.sharedAssets.keys()]) if (!referenced.has(id)) this.sharedAssets.delete(id);
   }
 

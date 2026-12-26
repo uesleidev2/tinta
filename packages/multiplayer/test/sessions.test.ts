@@ -59,7 +59,7 @@ class HostDoc {
           ? { type: 'incremental', docId: this.docId, ops: this.ops.filter((op) => op.seq > request.lastSeq!), assets: [] }
           : {
               type: 'full',
-              snapshot: { docId: this.docId, seq, floor: { seq: 0, width: 4, height: 4, image: '' }, history: [...this.ops], assets: [...this.assets.values()] },
+              snapshot: { docId: this.docId, seq, floor: { seq: 0, width: 4, height: 4, layers: [{ id: 'layer00001', name: '', visible: true, opacity: 1, image: '' }] }, history: [...this.ops], assets: [...this.assets.values()] },
             };
       if (this.syncDelayMs > 0) await sleep(this.syncDelayMs);
       return payload;

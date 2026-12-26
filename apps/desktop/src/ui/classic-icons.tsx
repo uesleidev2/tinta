@@ -7,7 +7,8 @@ import type { ReactElement, SVGProps } from 'react';
 
 type IconProps = { size?: number } & Omit<SVGProps<SVGSVGElement>, 'children'>;
 
-const INK = '#1e3a6a';
+/** Outline color; follows --cl-ink so dark themes keep contrast. */
+const INK = 'currentColor';
 const BLUE = '#2b6cc4';
 const PALE = '#e3effc';
 const WOOD = '#b5733a';
@@ -15,9 +16,10 @@ const WOOD_DARK = '#6e4014';
 const STEEL = '#6a7480';
 
 function icon(paths: ReactElement, box: 16 | 32 = 16) {
-  return function ClassicIcon({ size = box, ...rest }: IconProps) {
+  return function ClassicIcon({ size = box, style, ...rest }: IconProps) {
     return (
       <svg
+        style={{ color: 'var(--cl-ink, #1e3a6a)', ...style }}
         width={size}
         height={size}
         viewBox={`0 0 ${box} ${box}`}
@@ -492,4 +494,24 @@ export const CollabLargeIcon = icon(
     <path d="M16 27.5c.5-4.6 2.8-7.5 6-7.5 4 0 7.5 3 7.5 7.5z" fill="#f7b26a" stroke="#8a4e10" />
   </>,
   32,
+);
+
+export const LayersLargeIcon = icon(
+  <>
+    <path d="M16 20.5l12.5-6.5L16 7.5 3.5 14z" fill="#9cc6f2" stroke={INK} />
+    <path d="M3.5 18.5L16 25l12.5-6.5" stroke={INK} />
+    <path d="M16 16l12.5-6.5L16 3 3.5 9.5z" fill="#f7d77a" stroke="#8a6410" />
+    <path d="M3.5 22.5L16 29l12.5-6.5" stroke={INK} />
+  </>,
+  32,
+);
+
+export const RemoveBackgroundSmallIcon = icon(
+  <>
+    <rect x="1.5" y="1.5" width="13" height="13" fill="#fff" />
+    <path d="M1.5 1.5h3v3h-3zM7.5 1.5h3v3h-3zM4.5 4.5h3v3h-3zM10.5 4.5h3v3h-3zM1.5 7.5h3v3h-3z" fill="#d0d6de" />
+    <rect x="1.5" y="1.5" width="13" height="13" stroke="#6f86a6" />
+    <circle cx="9" cy="8" r="2.2" fill="#f7b26a" stroke="#8a4e10" strokeWidth={0.8} />
+    <path d="M5 14.5c.6-2.4 2.2-3.6 4-3.6s3.4 1.2 4 3.6z" fill="#f7b26a" stroke="#8a4e10" strokeWidth={0.8} />
+  </>,
 );

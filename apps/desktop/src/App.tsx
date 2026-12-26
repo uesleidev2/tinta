@@ -24,7 +24,7 @@ function useTheme(): void {
     document.documentElement.dataset.ui = uiStyle;
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const dark = uiStyle === 'modern' && (theme === 'dark' || (theme === 'system' && media.matches));
+      const dark = theme === 'dark' || (theme === 'system' && media.matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     };
     apply();

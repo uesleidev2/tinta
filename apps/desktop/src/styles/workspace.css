@@ -25,7 +25,6 @@
   position: relative;
   flex: none;
   margin: auto;
-  background: #fff;
   box-shadow: 0 0 0 1px var(--canvas-outline);
   touch-action: none;
 }

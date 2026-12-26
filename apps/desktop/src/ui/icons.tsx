@@ -377,6 +377,63 @@ export const ShapeFillIcon = svg(
   </>,
 );
 
+export const LayersIcon = svg(
+  <>
+    <path d="M15 5.5l9.5 5-9.5 5-9.5-5z" />
+    <path d="M5.5 15l9.5 5 9.5-5" />
+    <path d="M5.5 19.5l9.5 5 9.5-5" />
+  </>,
+  30,
+);
+
+export const RemoveBackgroundIcon = svg(
+  <>
+    <path d="M3.5 6.5v-2a1 1 0 0 1 1-1h2M13.5 3.5h2a1 1 0 0 1 1 1v2M16.5 13.5v2a1 1 0 0 1-1 1h-2M6.5 16.5h-2a1 1 0 0 1-1-1v-2" />
+    <path d="M9 3.5h2M3.5 9v2M16.5 9v2M9 16.5h2" />
+    <circle cx="10" cy="8" r="2" />
+    <path d="M6.5 14c.5-2 1.8-3 3.5-3s3 1 3.5 3" />
+  </>,
+);
+
+export const EyeIcon = svg(
+  <>
+    <path d="M2.5 10s2.8-5 7.5-5 7.5 5 7.5 5-2.8 5-7.5 5-7.5-5-7.5-5z" />
+    <circle cx="10" cy="10" r="2.5" />
+  </>,
+);
+
+export const EyeOffIcon = svg(
+  <>
+    <path d="M4.6 6.6C3.3 7.8 2.5 10 2.5 10s2.8 5 7.5 5c1.3 0 2.5-.4 3.5-1M8 5.3c.6-.2 1.3-.3 2-.3 4.7 0 7.5 5 7.5 5s-.6 1.1-1.7 2.3" />
+    <path d="M3 3l14 14" />
+  </>,
+);
+
+export const AddCircleIcon = svg(
+  <>
+    <circle cx="10" cy="10" r="7.5" />
+    <path d="M10 6.5v7M6.5 10h7" />
+  </>,
+);
+
+export const MoreIcon = svg(
+  <>
+    <circle cx="5" cy="10" r="0.9" fill="currentColor" />
+    <circle cx="10" cy="10" r="0.9" fill="currentColor" />
+    <circle cx="15" cy="10" r="0.9" fill="currentColor" />
+  </>,
+);
+
+export const MergeDownIcon = svg(
+  <>
+    <path d="M10 3.5v8M7 8.5l3 3 3-3" />
+    <path d="M3.5 13.5l6.5 3 6.5-3" />
+  </>,
+);
+
+export const ArrowUpIcon = svg(<path d="M10 16.5v-13M5.5 8L10 3.5 14.5 8" />);
+export const ArrowDownIcon = svg(<path d="M10 3.5v13M5.5 12l4.5 4.5 4.5-4.5" />);
+
 export const SizeLargeIcon = svg(
   <>
     <path d="M6 9h18" strokeWidth={0.8} />

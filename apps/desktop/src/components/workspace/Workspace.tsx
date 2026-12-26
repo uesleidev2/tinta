@@ -11,6 +11,11 @@ import { CursorLayer } from './CursorLayer.js';
 import { RemoteRegions, SelectionLayer, ShapeHandles } from './Overlays.js';
 import { TextEditor } from './TextEditor.js';
 import { CanvasContextMenu } from './CanvasContextMenu.js';
+import { LayersPanel } from './LayersPanel.js';
+import { TextBar } from '../ribbon/TextGroup.js';
+import { useT } from '../../i18n/runtime.js';
+
+const LAYERS_PANEL_ROOM = 150;
 
 interface Pan {
   pointerId: number;
@@ -42,6 +47,9 @@ export function Workspace() {
   const tool = useApp((s) => s.tool);
   const showGrid = useApp((s) => s.showGrid);
   const classic = useApp((s) => s.uiStyle) === 'classic';
+  const layersOpen = useApp((s) => s.layersOpen);
+  const task = useApp((s) => s.backgroundTask);
+  const t = useT();
   const pan = useRef<Pan | null>(null);
   const [panning, setPanning] = useState<'ready' | 'active' | null>(null);
   const spaceHeld = useRef(false);
@@ -113,10 +121,11 @@ export function Workspace() {
     const el = scroller.current;
     if (!el) return;
     const { width, height } = getApp().canvasSize;
+    const right = getApp().layersOpen ? LAYERS_PANEL_ROOM : 0;
     const z =
       getApp().uiStyle === 'classic'
-        ? Math.min((el.clientWidth - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / width, (el.clientHeight - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / height)
-        : Math.min((el.clientWidth - PAD_LEFT_SLIDERS - PAD_X) / width, (el.clientHeight - PAD_Y * 2) / height);
+        ? Math.min((el.clientWidth - CLASSIC_PAD - CLASSIC_HANDLE_ROOM - right) / width, (el.clientHeight - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / height)
+        : Math.min((el.clientWidth - PAD_LEFT_SLIDERS - PAD_X - right) / width, (el.clientHeight - PAD_Y * 2) / height);
     setApp({ zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(z * 1000) / 1000)) });
   }, []);
 
@@ -186,16 +195,17 @@ export function Workspace() {
 
   const onWorkspacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (frame.current?.contains(e.target as Node)) return;
-    if ((e.target as HTMLElement).closest('.side-sliders, .notices, .canvas-handle')) return;
+    if ((e.target as HTMLElement).closest('.side-sliders, .notices, .canvas-handle, .layers-panel, .text-bar')) return;
     editor.finishTool();
   };
 
   const w = canvas.width * zoom;
   const h = canvas.height * zoom;
   const slidersVisible = !classic && (tool === 'pencil' || tool === 'brush' || tool === 'eraser' || tool === 'shape');
+  const right = layersOpen ? LAYERS_PANEL_ROOM : 0;
   const padding = classic
-    ? `${CLASSIC_PAD}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_PAD}px`
-    : `${PAD_Y}px ${PAD_X}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px`;
+    ? `${CLASSIC_PAD}px ${CLASSIC_HANDLE_ROOM + right}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_PAD}px`
+    : `${PAD_Y}px ${PAD_X + right}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px`;
 
   return (
     <div className="workspace-wrap">
@@ -258,6 +268,16 @@ export function Workspace() {
       </div>
       {!classic && <SideSliders />}
       <CanvasContextMenu at={menuAt} onClose={() => setMenuAt(null)} />
+      <LayersPanel />
+      {!classic && <TextBar />}
+      {task && (
+        <div className="task-progress" role="status">
+          <span>{t('notice.removeBgProgress', { pct: Math.round(task.ratio * 100) })}</span>
+          <span className="task-progress__bar">
+            <span style={{ width: `${Math.round(task.ratio * 100)}%` }} />
+          </span>
+        </div>
+      )}
       <Notices />
     </div>
   );

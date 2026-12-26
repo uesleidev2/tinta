@@ -366,3 +366,37 @@
   width: 32px;
   height: 32px;
 }
+
+/* Paint 11 tightens the ribbon on narrower windows instead of hiding groups off screen. */
+@media (max-width: 1460px) {
+  .ribbon-group {
+    padding: 0 9px;
+  }
+
+  .ribbon-group__body {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 1360px) {
+  .shape-gallery {
+    grid-template-columns: repeat(5, 28px);
+    width: 170px;
+  }
+
+  .palette {
+    grid-template-columns: repeat(10, 27px);
+    grid-template-rows: repeat(3, 27px);
+  }
+
+  .palette .swatch {
+    width: 27px;
+    height: 27px;
+  }
+}
+
+@media (max-width: 1260px) {
+  .ribbon__scroller {
+    scrollbar-width: thin;
+  }
+}

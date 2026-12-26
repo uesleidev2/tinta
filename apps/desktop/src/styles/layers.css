@@ -1,0 +1,295 @@
+/* Layers panel (Paint 11: a floating column at the right of the workspace). */
+
+.layers-panel {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 132px;
+  background: var(--flyout-bg);
+  border: 1px solid var(--flyout-border);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--flyout-shadow);
+}
+
+.layers-panel__add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  flex: none;
+  color: var(--text);
+  border-bottom: 1px solid var(--divider);
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+}
+
+.layers-panel__add:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.layers-panel__add:disabled {
+  color: var(--text-disabled);
+}
+
+.layers-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  padding: 16px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.layers-panel__spacer {
+  flex: 1;
+  min-height: 8px;
+}
+
+.layer-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 100px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--control-hover);
+}
+
+.layer-item:hover {
+  background: var(--control-fill-hover);
+  border-color: var(--control-border);
+}
+
+.layer-item.is-active {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.layer-item.is-drop {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.layer-item.is-hidden .layer-item__thumb {
+  opacity: 0.35;
+}
+
+.layer-item__thumb {
+  display: block;
+  background: repeating-conic-gradient(#d4d4d4 0 25%, #ffffff 0 50%) 0 0 / 12px 12px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 2px 4px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.layer-item__tools {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: none;
+  gap: 2px;
+}
+
+.layer-item:hover .layer-item__tools,
+.layer-item.is-hidden .layer-item__tools,
+.layer-item:focus-within .layer-item__tools {
+  display: flex;
+}
+
+.layer-item__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  color: var(--text);
+  background: var(--flyout-bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+}
+
+.layer-item__tool:hover {
+  background: var(--control-fill-hover);
+}
+
+.layer-item__badge {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-secondary);
+  background: var(--flyout-bg);
+  border-radius: 3px;
+}
+
+.layer-opacity {
+  padding: 12px 14px;
+}
+
+.layer-opacity__row {
+  display: grid;
+  grid-template-columns: auto 140px 40px;
+  align-items: center;
+  gap: 10px;
+}
+
+.layer-opacity__row output {
+  text-align: right;
+}
+
+/* Transparent areas show a checkerboard, like Paint. */
+.canvas-frame {
+  background: repeating-conic-gradient(#e3e3e3 0 25%, #ffffff 0 50%) 0 0 / 16px 16px;
+}
+
+.rb-button--span2 {
+  grid-row: span 2;
+  align-self: center;
+}
+
+.rb-grid--image {
+  grid-template-columns: 40px 67px 40px;
+}
+
+.rb-button--layers {
+  width: 50px;
+  height: 50px;
+  border: 1px solid transparent;
+}
+
+.rb-button--layers.is-selected {
+  border-color: var(--accent);
+}
+
+/* Text toolbar (Paint 11 shows it over the top of the workspace while typing). */
+.text-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: var(--flyout-bg);
+  border: 1px solid var(--flyout-border);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--flyout-shadow);
+}
+
+.text-bar .rb-button {
+  width: 32px;
+  height: 32px;
+}
+
+.text-bar__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--divider);
+}
+
+.combobox {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  background: var(--input-bg);
+  border: 1px solid var(--control-border);
+  border-bottom-color: var(--control-border-bottom);
+  border-radius: var(--radius-control);
+}
+
+.combobox:hover {
+  background: var(--control-fill-hover);
+}
+
+.combobox:focus-within,
+.combobox.is-open {
+  background: var(--input-bg-focus);
+  border-bottom: 2px solid var(--accent);
+}
+
+.combobox__input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 10px;
+  background: none;
+  border: 0;
+  outline: none;
+}
+
+.combobox__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 100%;
+  color: var(--text-secondary);
+}
+
+.combobox--font {
+  width: 176px;
+}
+
+.combobox--size {
+  width: 72px;
+}
+
+.combobox__list {
+  min-width: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.combobox__option.is-active,
+.combobox__option:hover {
+  background: var(--control-hover);
+}
+
+.combobox__option.is-selected {
+  background: var(--control-selected);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.task-progress {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--flyout-bg);
+  border: 1px solid var(--flyout-border);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--flyout-shadow);
+}
+
+.task-progress__bar {
+  position: relative;
+  width: 160px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--divider);
+  border-radius: 2px;
+}
+
+.task-progress__bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 160ms ease-out;
+}

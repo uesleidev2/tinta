@@ -7,10 +7,12 @@ export {
   type DocumentChange,
   type DocumentDeps,
   type ImageCodec,
+  type Layer,
+  type LayerInfo,
   type Rasterizer,
   type SurfaceProvider,
 } from './document/document.js';
-export { Overlay, type OverlayDrawer } from './overlay.js';
+export { Overlay, type OverlayDrawer, type OverlayItem } from './overlay.js';
 export {
   base64ToBlob,
   blobToBase64,

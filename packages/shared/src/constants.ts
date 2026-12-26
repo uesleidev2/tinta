@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
@@ -17,6 +17,8 @@ export const MAX_TEXT_LENGTH = 20_000;
 export const MAX_ASSET_BYTES = 20 * 1024 * 1024;
 export const MAX_BRUSH_SIZE = 200;
 export const MAX_FONT_SIZE = 400;
+export const MAX_LAYERS = 32;
+export const MAX_LAYER_NAME = 64;
 
 /** Number of committed operations kept undoable before the oldest are baked into the floor image. */
 export const HISTORY_LIMIT = 300;

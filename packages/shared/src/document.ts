@@ -1,4 +1,4 @@
-import type { AssetId, CommittedOp } from './ops.js';
+import type { AssetId, CommittedOp, LayerId } from './ops.js';
 
 export type AssetMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif' | 'image/bmp';
 
@@ -11,14 +11,25 @@ export interface Asset {
   data: string;
 }
 
-/** Baked bitmap that every retained history op is replayed on top of. */
+/** One baked layer of the floor. */
+export interface FloorLayer {
+  id: LayerId;
+  name: string;
+  visible: boolean;
+  /** 0..1 */
+  opacity: number;
+  /** base64 PNG (with alpha) */
+  image: string;
+}
+
+/** Baked layer stack that every retained history op is replayed on top of. */
 export interface DocumentFloor {
   /** Seq of the last op baked into this image (0 for a fresh document). */
   seq: number;
   width: number;
   height: number;
-  /** base64 PNG */
-  image: string;
+  /** Bottom to top; never empty. */
+  layers: FloorLayer[];
 }
 
 /**

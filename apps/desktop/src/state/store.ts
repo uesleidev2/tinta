@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { BrushKind, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
 import type { SessionState } from '@tinta/multiplayer';
+import type { LayerInfo } from '@tinta/drawing-engine';
 import { detectLanguage, type Language } from '../i18n/index.js';
 import { CUSTOM_COLOR_SLOTS } from './palette.js';
 import { loadPrefs, type UiStyle } from './prefs.js';
@@ -63,6 +64,16 @@ export interface AppState {
   /** 0..100 */
   opacity: number;
   text: TextSettings;
+
+  /** Bottom to top, mirrored from the document. */
+  layers: LayerInfo[];
+  /** The layer this person draws on (local, not shared). */
+  activeLayer: string;
+  layersOpen: boolean;
+  /** Bumped on every committed pixel change (layer thumbnails). */
+  pixelsVersion: number;
+  /** Remove background in progress (0..1), or null. */
+  backgroundTask: { ratio: number } | null;
 
   zoom: number;
   showGrid: boolean;
@@ -133,6 +144,12 @@ export const useApp = create<AppState>()(
       strikethrough: false,
       background: false,
     },
+
+    layers: [],
+    activeLayer: '',
+    layersOpen: false,
+    pixelsVersion: 0,
+    backgroundTask: null,
 
     zoom: 1,
     showGrid: false,

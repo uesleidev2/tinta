@@ -4,6 +4,8 @@ import {
   MAX_CANVAS_AREA,
   MAX_CANVAS_DIMENSION,
   MAX_FONT_SIZE,
+  MAX_LAYER_NAME,
+  MAX_LAYERS,
   MAX_NAME_LENGTH,
   MAX_POLYGON_POINTS,
   MAX_STROKE_POINTS,
@@ -65,6 +67,9 @@ export function isRect(v: unknown): v is Rect {
 }
 
 const isMask = (v: unknown): boolean => v === null || isPoints(v, 3, MAX_STROKE_POINTS);
+const optLayer = (v: unknown): boolean => v === undefined || isId(v);
+const optBool = (v: unknown): boolean => v === undefined || isBool(v);
+const isLayerIndex = (v: unknown): boolean => isInt(v) && v >= 0 && v < MAX_LAYERS;
 
 export function isValidCanvasSize(width: unknown, height: unknown): boolean {
   return (
@@ -126,6 +131,7 @@ function isTextOp(o: Obj): o is Obj & TextOp {
 
 export function isDocumentOp(v: unknown): v is DocumentOp {
   if (!isObj(v)) return false;
+  if (!optLayer(v.layer)) return false;
   switch (v.kind) {
     case 'stroke':
       return (
@@ -135,7 +141,9 @@ export function isDocumentOp(v: unknown): v is DocumentOp {
         inRange(v.size, 1, MAX_BRUSH_SIZE) &&
         isOpacity(v.opacity) &&
         isInt(v.seed) &&
-        isPoints(v.points, 1, MAX_STROKE_POINTS)
+        isPoints(v.points, 1, MAX_STROKE_POINTS) &&
+        optBool(v.erase) &&
+        (v.replace === undefined || isColor(v.replace))
       );
     case 'shape':
       return isShapeOp(v);
@@ -161,10 +169,29 @@ export function isDocumentOp(v: unknown): v is DocumentOp {
         isBool(v.flipX) &&
         isBool(v.flipY) &&
         (v.vacateColor === null || isColor(v.vacateColor)) &&
-        (v.transparentColor === null || isColor(v.transparentColor))
+        (v.transparentColor === null || isColor(v.transparentColor)) &&
+        optBool(v.clearSource)
       );
     case 'erase-region':
-      return isRect(v.rect) && isMask(v.mask) && isColor(v.color);
+      return isRect(v.rect) && isMask(v.mask) && isColor(v.color) && optBool(v.clear);
+    case 'alpha-mask':
+      return isId(v.asset) && isRect(v.rect);
+    case 'add-layer':
+      return isId(v.layer) && isLayerIndex(v.index) && isStr(v.name, MAX_LAYER_NAME);
+    case 'delete-layer':
+    case 'merge-down':
+      return isId(v.layer);
+    case 'duplicate-layer':
+      return isId(v.source) && isId(v.layer) && isStr(v.name, MAX_LAYER_NAME);
+    case 'move-layer':
+      return isId(v.layer) && isLayerIndex(v.index);
+    case 'set-layer':
+      return (
+        isId(v.layer) &&
+        (v.name === undefined || isStr(v.name, MAX_LAYER_NAME)) &&
+        optBool(v.visible) &&
+        (v.opacity === undefined || isOpacity(v.opacity))
+      );
     case 'resize-canvas':
       return isValidCanvasSize(v.width, v.height) && isInt(v.offsetX) && isInt(v.offsetY) && isColor(v.background);
     case 'scale-canvas':

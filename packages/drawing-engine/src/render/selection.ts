@@ -24,7 +24,8 @@ export function renderSelection(ctx: Context2D, op: SelectionOp, env: RenderEnv)
     if (op.transparentColor) keyOutColor(image.data, parseColor(op.transparentColor));
     lctx.putImageData(image, 0, 0);
   }
-  if (op.vacateColor) fillRegion(ctx, source, op.mask, op.vacateColor);
+  if (op.clearSource) fillRegion(ctx, source, op.mask, null);
+  else if (op.vacateColor) fillRegion(ctx, source, op.mask, op.vacateColor);
   const target = roundRect(op.target);
   if (isEmptyRect(target)) return;
   ctx.save();

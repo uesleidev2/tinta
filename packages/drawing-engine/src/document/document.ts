@@ -3,12 +3,18 @@ import {
   createLogger,
   isCanvasOp,
   isHistoryOp,
+  isLayerOp,
+  opAsset,
+  MAX_LAYERS,
   type Asset,
   type AssetId,
   type CanvasOp,
   type CommittedOp,
   type DocumentSnapshot,
   type DrawOp,
+  type FloorLayer,
+  type LayerId,
+  type LayerOp,
   type OpEnvelope,
   type OpId,
   type PeerId,
@@ -25,7 +31,21 @@ const MAX_CHECKPOINTS = 10;
 
 export interface Rasterizer {
   renderOp(ctx: Context2D, op: DrawOp, env: RenderEnv): void;
-  renderCanvasOp(source: Surface, op: CanvasOp, env: RenderEnv): Surface;
+  /** `fillBackground` is false for upper layers, whose new area stays transparent. */
+  renderCanvasOp(source: Surface, op: CanvasOp, env: RenderEnv, fillBackground?: boolean): Surface;
+}
+
+/** Layer properties, as shown in the layers panel. */
+export interface LayerInfo {
+  id: LayerId;
+  name: string;
+  visible: boolean;
+  /** 0..1 */
+  opacity: number;
+}
+
+export interface Layer extends LayerInfo {
+  surface: Surface;
 }
 
 export interface SurfaceProvider {
@@ -48,12 +68,20 @@ export interface DocumentDeps {
   assets: AssetStore;
 }
 
-export type DocumentChange = { type: 'pixels' } | { type: 'size'; width: number; height: number } | { type: 'reset' };
+export type DocumentChange =
+  | { type: 'pixels' }
+  | { type: 'size'; width: number; height: number }
+  | { type: 'layers' }
+  | { type: 'reset' };
 
 interface Checkpoint {
   /** State after applying the first `count` history entries. */
   count: number;
-  surface: Surface;
+  layers: Layer[];
+}
+
+function layersSignature(layers: readonly Layer[]): string {
+  return layers.map((l) => `${l.id}|${l.name}|${l.visible ? 1 : 0}|${l.opacity}`).join(';');
 }
 
 export function getContext(surface: Surface): Context2D {
@@ -64,19 +92,24 @@ export function getContext(surface: Surface): Context2D {
 
 function referencedAssets(ops: readonly CommittedOp[]): Set<AssetId> {
   const ids = new Set<AssetId>();
-  for (const entry of ops) if (entry.op.kind === 'image') ids.add(entry.op.asset);
+  for (const entry of ops) {
+    const asset = opAsset(entry.op);
+    if (asset) ids.add(asset);
+  }
   return ids;
 }
 
 /**
- * The shared raster document: a floor bitmap plus a replayable, undoable op timeline.
+ * The shared raster document: a floor layer stack plus a replayable, undoable op timeline.
+ * Draw ops paint into one layer; canvas ops apply to every layer; layer ops change the stack.
  * All mutations are serialized through an internal queue because ops may wait for assets to decode.
  */
 export class PaintDocument {
   docId: string;
   private history: History;
-  private floor: { seq: number; surface: Surface; png: string | null };
-  private base: Surface;
+  private floor: { seq: number; layers: Layer[]; pngs: string[] | null };
+  private stack: Layer[];
+  private composite: Surface | null = null;
   private checkpoints: Checkpoint[] = [];
   private queue: Promise<void> = Promise.resolve();
   private readonly listeners = new Set<(change: DocumentChange) => void>();
@@ -85,12 +118,12 @@ export class PaintDocument {
   private constructor(
     private readonly deps: DocumentDeps,
     docId: string,
-    floor: Surface,
+    floor: Layer[],
     floorSeq: number,
   ) {
     this.docId = docId;
-    this.floor = { seq: floorSeq, surface: floor, png: null };
-    this.base = deps.surfaces.copy(floor);
+    this.floor = { seq: floorSeq, layers: floor, pngs: null };
+    this.stack = this.copyStack(floor);
     this.history = new History(floorSeq);
     this.env = {
       getAsset: (id) => deps.assets.image(id),
@@ -99,17 +132,35 @@ export class PaintDocument {
   }
 
   static blank(deps: DocumentDeps, width: number, height: number, background = '#ffffff'): PaintDocument {
-    const floor = deps.surfaces.create(width, height);
-    deps.surfaces.fill(floor, background);
-    return new PaintDocument(deps, createId(), floor, 0);
+    const surface = deps.surfaces.create(width, height);
+    deps.surfaces.fill(surface, background);
+    return new PaintDocument(deps, createId(), [{ id: createId(), name: '', visible: true, opacity: 1, surface }], 0);
   }
 
   get width(): number {
-    return this.base.width;
+    return this.stack[0]!.surface.width;
   }
 
   get height(): number {
-    return this.base.height;
+    return this.stack[0]!.surface.height;
+  }
+
+  /** Bottom to top. */
+  get layers(): LayerInfo[] {
+    return this.stack.map(({ id, name, visible, opacity }) => ({ id, name, visible, opacity }));
+  }
+
+  /** Live layer surfaces (bottom to top). Treat as read-only; they change after any commit. */
+  get layerStack(): readonly Layer[] {
+    return this.stack;
+  }
+
+  layerSurface(id: LayerId): Surface | null {
+    return this.stack.find((l) => l.id === id)?.surface ?? null;
+  }
+
+  layerIndex(id: LayerId): number {
+    return this.stack.findIndex((l) => l.id === id);
   }
 
   get seq(): number {
@@ -124,9 +175,24 @@ export class PaintDocument {
     return this.env;
   }
 
-  /** The current composited document bitmap. Treat as read-only; it may be replaced after any change. */
+  /** The visible layers composited (with their opacity). Treat as read-only; it may be replaced after any change. */
   get surface(): Surface {
-    return this.base;
+    if (!this.composite) this.composite = this.flatten(this.stack);
+    return this.composite;
+  }
+
+  /** Composites visible layers bottom to top onto a new transparent surface. */
+  flatten(layers: readonly Layer[], background: string | null = null): Surface {
+    const out = this.deps.surfaces.create(this.width, this.height);
+    if (background) this.deps.surfaces.fill(out, background);
+    const ctx = getContext(out);
+    for (const layer of layers) {
+      if (!layer.visible || layer.opacity <= 0) continue;
+      ctx.globalAlpha = layer.opacity;
+      ctx.drawImage(layer.surface, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+    return out;
   }
 
   on(listener: (change: DocumentChange) => void): () => void {
@@ -150,10 +216,19 @@ export class PaintDocument {
   /** Replaces the whole document (guest joining, or full resync). */
   load(snapshot: DocumentSnapshot): Promise<void> {
     return this.enqueue(async () => {
-      const floor = await this.deps.codec.decodePng(snapshot.floor.image);
+      const layers = await Promise.all(
+        snapshot.floor.layers.map(async (l): Promise<Layer> => ({
+          id: l.id,
+          name: l.name,
+          visible: l.visible,
+          opacity: l.opacity,
+          surface: await this.deps.codec.decodePng(l.image),
+        })),
+      );
+      if (layers.length === 0) throw new Error('snapshot has no layers');
       await Promise.all(snapshot.assets.map((asset) => this.deps.assets.add(asset)));
       this.docId = snapshot.docId;
-      this.floor = { seq: snapshot.floor.seq, surface: floor, png: snapshot.floor.image };
+      this.floor = { seq: snapshot.floor.seq, layers, pngs: snapshot.floor.layers.map((l) => l.image) };
       this.history = new History(snapshot.floor.seq);
       this.checkpoints = [];
       for (const entry of snapshot.history) this.history.apply(entry);
@@ -186,12 +261,15 @@ export class PaintDocument {
   async snapshot(): Promise<DocumentSnapshot> {
     await this.queue;
     const floor = this.floor;
-    if (floor.png === null) floor.png = await this.deps.codec.encodePng(floor.surface);
+    if (floor.pngs === null) floor.pngs = await Promise.all(floor.layers.map((l) => this.deps.codec.encodePng(l.surface)));
+    const pngs = floor.pngs;
+    const layers: FloorLayer[] = floor.layers.map((l, i) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, image: pngs[i]! }));
     const history = [...this.history.list()];
+    const bottom = floor.layers[0]!.surface;
     return {
       docId: this.docId,
       seq: this.history.seq,
-      floor: { seq: floor.seq, width: floor.surface.width, height: floor.surface.height, image: floor.png },
+      floor: { seq: floor.seq, width: bottom.width, height: bottom.height, layers },
       history,
       assets: this.collectAssets(history),
     };
@@ -224,16 +302,18 @@ export class PaintDocument {
 
   private async applyCommitted(ops: readonly CommittedOp[]): Promise<void> {
     if (ops.length === 0) return;
-    const before = { width: this.width, height: this.height };
+    const before = { width: this.width, height: this.height, layers: layersSignature(this.stack) };
     for (const entry of ops) {
       if (entry.seq <= this.history.seq) {
         log.warn(`ignoring stale op seq ${entry.seq} (document at ${this.history.seq})`);
         continue;
       }
-      if (entry.op.kind === 'image') await this.deps.assets.whenReady(entry.op.asset);
+      const asset = opAsset(entry.op);
+      if (asset) await this.deps.assets.whenReady(asset);
       const result = this.history.apply(entry);
       if (result.type === 'append') {
-        this.base = this.paintEntry(this.base, result.index);
+        this.stack = this.paintEntry(this.stack, result.index);
+        this.composite = null;
         this.maybeCheckpoint(result.index + 1);
       } else if (result.type === 'rebuild') {
         this.rebuildFrom(result.index);
@@ -244,38 +324,120 @@ export class PaintDocument {
     if (this.width !== before.width || this.height !== before.height) {
       this.emit({ type: 'size', width: this.width, height: this.height });
     }
+    if (layersSignature(this.stack) !== before.layers) this.emit({ type: 'layers' });
     this.emit({ type: 'pixels' });
   }
 
-  /** Paints history entry `index` onto `surface`. Returns the surface to keep using (canvas ops replace it). */
-  private paintEntry(surface: Surface, index: number): Surface {
-    if (!this.history.isActiveAt(index)) return surface;
-    const { op } = this.history.at(index)!;
-    if (isHistoryOp(op)) return surface;
+  /**
+   * Applies history entry `index` to `layers` (an owned stack: draw ops mutate its surfaces in place).
+   * Returns the stack to keep using; canvas and layer ops return a new array.
+   */
+  private paintEntry(layers: Layer[], index: number): Layer[] {
+    if (!this.history.isActiveAt(index)) return layers;
+    const entry = this.history.at(index)!;
+    const op = entry.op;
+    if (isHistoryOp(op)) return layers;
     try {
-      if (isCanvasOp(op)) return this.deps.rasterizer.renderCanvasOp(surface, op, this.env);
-      this.deps.rasterizer.renderOp(getContext(surface), op, this.env);
+      if (isCanvasOp(op)) {
+        if (op.kind === 'new-document') {
+          const surface = this.deps.rasterizer.renderCanvasOp(layers[0]!.surface, op, this.env);
+          return [{ id: entry.id, name: '', visible: true, opacity: 1, surface }];
+        }
+        return layers.map((l, i) => ({ ...l, surface: this.deps.rasterizer.renderCanvasOp(l.surface, op, this.env, i === 0) }));
+      }
+      if (isLayerOp(op)) return this.applyLayerOp(layers, op);
+      const target = op.layer === undefined ? layers[0] : layers.find((l) => l.id === op.layer);
+      if (target) this.deps.rasterizer.renderOp(getContext(target.surface), op, this.env);
     } catch (error) {
       log.error(`failed to render ${op.kind} op`, error);
     }
-    return surface;
+    return layers;
+  }
+
+  private applyLayerOp(layers: Layer[], op: LayerOp): Layer[] {
+    const at = (id: LayerId) => layers.findIndex((l) => l.id === id);
+    const exists = (id: LayerId) => at(id) >= 0;
+    const clamp = (index: number, length: number) => Math.max(0, Math.min(length, Math.floor(index)));
+    switch (op.kind) {
+      case 'add-layer': {
+        if (layers.length >= MAX_LAYERS || exists(op.layer)) return layers;
+        const next = [...layers];
+        const surface = this.deps.surfaces.create(this.width, this.height);
+        next.splice(clamp(op.index, layers.length), 0, { id: op.layer, name: op.name, visible: true, opacity: 1, surface });
+        return next;
+      }
+      case 'delete-layer': {
+        const i = at(op.layer);
+        if (i < 0 || layers.length <= 1) return layers;
+        return layers.filter((_, j) => j !== i);
+      }
+      case 'duplicate-layer': {
+        const i = at(op.source);
+        if (i < 0 || layers.length >= MAX_LAYERS || exists(op.layer)) return layers;
+        const source = layers[i]!;
+        const next = [...layers];
+        next.splice(i + 1, 0, { ...source, id: op.layer, name: op.name, surface: this.deps.surfaces.copy(source.surface) });
+        return next;
+      }
+      case 'move-layer': {
+        const i = at(op.layer);
+        if (i < 0) return layers;
+        const next = [...layers];
+        const [layer] = next.splice(i, 1);
+        next.splice(clamp(op.index, next.length), 0, layer!);
+        return next;
+      }
+      case 'set-layer': {
+        const i = at(op.layer);
+        if (i < 0) return layers;
+        const next = [...layers];
+        const cur = next[i]!;
+        next[i] = {
+          ...cur,
+          name: op.name ?? cur.name,
+          visible: op.visible ?? cur.visible,
+          opacity: op.opacity === undefined ? cur.opacity : Math.max(0, Math.min(1, op.opacity)),
+        };
+        return next;
+      }
+      case 'merge-down': {
+        const i = at(op.layer);
+        if (i <= 0) return layers;
+        const upper = layers[i]!;
+        const lower = layers[i - 1]!;
+        if (upper.visible && upper.opacity > 0) {
+          const ctx = getContext(lower.surface);
+          ctx.save();
+          ctx.globalAlpha = upper.opacity;
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.drawImage(upper.surface, 0, 0);
+          ctx.restore();
+        }
+        return layers.filter((_, j) => j !== i);
+      }
+    }
+  }
+
+  private copyStack(layers: readonly Layer[]): Layer[] {
+    return layers.map((l) => ({ ...l, surface: this.deps.surfaces.copy(l.surface) }));
   }
 
   private rebuildFrom(index: number): void {
     this.checkpoints = this.checkpoints.filter((cp) => cp.count <= index);
-    const start = this.checkpoints[this.checkpoints.length - 1] ?? { count: 0, surface: this.floor.surface };
-    let surface = this.deps.surfaces.copy(start.surface);
+    const start = this.checkpoints[this.checkpoints.length - 1] ?? { count: 0, layers: this.floor.layers };
+    let layers = this.copyStack(start.layers);
     for (let i = start.count; i < this.history.length; i++) {
-      surface = this.paintEntry(surface, i);
-      this.maybeCheckpoint(i + 1, surface);
+      layers = this.paintEntry(layers, i);
+      this.maybeCheckpoint(i + 1, layers);
     }
-    this.base = surface;
+    this.stack = layers;
+    this.composite = null;
   }
 
-  private maybeCheckpoint(count: number, surface: Surface = this.base): void {
+  private maybeCheckpoint(count: number, layers: Layer[] = this.stack): void {
     if (count % CHECKPOINT_INTERVAL !== 0) return;
     if (this.checkpoints.some((cp) => cp.count === count)) return;
-    this.checkpoints.push({ count, surface: this.deps.surfaces.copy(surface) });
+    this.checkpoints.push({ count, layers: this.copyStack(layers) });
     if (this.checkpoints.length > MAX_CHECKPOINTS) {
       // Thin out older checkpoints, always keeping the newest one.
       const newest = this.checkpoints[this.checkpoints.length - 1]!;
@@ -286,19 +448,19 @@ export class PaintDocument {
 
   private compact(count: number): void {
     const checkpoint = this.checkpoints.find((cp) => cp.count === count);
-    let floor: Surface;
+    let floor: Layer[];
     if (checkpoint) {
-      floor = checkpoint.surface;
+      floor = checkpoint.layers;
     } else {
-      floor = this.deps.surfaces.copy(this.floor.surface);
+      floor = this.copyStack(this.floor.layers);
       for (let i = 0; i < count; i++) floor = this.paintEntry(floor, i);
     }
     const lastBaked = this.history.at(count - 1)!;
     const dropped = this.history.dropOldest(count);
-    this.floor = { seq: lastBaked.seq, surface: floor, png: null };
+    this.floor = { seq: lastBaked.seq, layers: floor, pngs: null };
     this.checkpoints = this.checkpoints
       .filter((cp) => cp.count > count)
-      .map((cp) => ({ count: cp.count - count, surface: cp.surface }));
+      .map((cp) => ({ count: cp.count - count, layers: cp.layers }));
     const stillUsed = referencedAssets(this.history.list());
     const unused = [...referencedAssets(dropped)].filter((id) => !stillUsed.has(id));
     this.deps.assets.delete(unused);

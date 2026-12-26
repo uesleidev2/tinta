@@ -45,7 +45,7 @@ export function SettingsPage() {
           <div className="radio-group" role="radiogroup" aria-label={t('settings.appearance')}>
             {themes.map(([value, label]) => (
               <label key={value} className="radio">
-                <input type="radio" name="theme" disabled={uiStyle === 'classic'} checked={theme === value} onChange={() => setApp({ theme: value })} />
+                <input type="radio" name="theme" checked={theme === value} onChange={() => setApp({ theme: value })} />
                 <span>{label}</span>
               </label>
             ))}

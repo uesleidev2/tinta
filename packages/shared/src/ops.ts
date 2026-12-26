@@ -1,6 +1,7 @@
 export type PeerId = string;
 export type OpId = string;
 export type AssetId = string;
+export type LayerId = string;
 /** Opaque CSS hex color, always "#rrggbb". */
 export type Color = string;
 
@@ -81,6 +82,12 @@ export interface StrokeOp {
   opacity: number;
   seed: number;
   points: number[];
+  /** Eraser on an upper layer: clears to transparent instead of painting `color`. */
+  erase?: boolean;
+  /** Color eraser (eraser with the right button): only opaque pixels exactly this color become `color`. */
+  replace?: Color;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /**
@@ -101,6 +108,8 @@ export interface ShapeOp {
   fillColor: Color;
   size: number;
   opacity: number;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /** Flood fill starting at an integer pixel. `tolerance` is the max per-channel distance (0..255). */
@@ -111,6 +120,8 @@ export interface FillOp {
   color: Color;
   opacity: number;
   tolerance: number;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 export interface TextStyle {
@@ -133,6 +144,8 @@ export interface TextOp {
   /** Opaque background fill of the whole box, or null for transparent. */
   background: Color | null;
   opacity: number;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /** Draws an asset (pasted or imported image) scaled into `rect`. */
@@ -145,6 +158,8 @@ export interface ImageOp {
   flipY: boolean;
   /** Pixels exactly matching this color are skipped ("transparent selection"). */
   transparentColor: Color | null;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /**
@@ -163,6 +178,10 @@ export interface SelectionOp {
   flipY: boolean;
   vacateColor: Color | null;
   transparentColor: Color | null;
+  /** Upper layers: the vacated area becomes transparent (vacateColor is ignored). */
+  clearSource?: boolean;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /** Paints a region (rect, optionally clipped by polygon mask) with a solid color. Used for "Delete selection". */
@@ -171,6 +190,22 @@ export interface EraseRegionOp {
   rect: Rect;
   mask: number[] | null;
   color: Color;
+  /** Upper layers: make the region transparent instead of painting `color`. */
+  clear?: boolean;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
+}
+
+/**
+ * Multiplies the layer's alpha inside `rect` by the alpha of `asset` scaled to `rect` ("Remove background").
+ * The mask is computed once by the submitting peer, so every peer applies identical pixels.
+ */
+export interface AlphaMaskOp {
+  kind: 'alpha-mask';
+  asset: AssetId;
+  rect: Rect;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
 }
 
 /** Changes the canvas size. Existing pixels move by (offsetX, offsetY); new area is filled with `background`. */
@@ -206,6 +241,49 @@ export interface NewDocumentOp {
   background: Color;
 }
 
+/** Inserts an empty (transparent) layer at `index` (0 = bottom). */
+export interface AddLayerOp {
+  kind: 'add-layer';
+  layer: LayerId;
+  index: number;
+  name: string;
+}
+
+export interface DeleteLayerOp {
+  kind: 'delete-layer';
+  layer: LayerId;
+}
+
+/** Copies `source` (pixels and properties) into a new layer right above it. */
+export interface DuplicateLayerOp {
+  kind: 'duplicate-layer';
+  source: LayerId;
+  layer: LayerId;
+  name: string;
+}
+
+/** Moves a layer to `index` in the stack (0 = bottom). */
+export interface MoveLayerOp {
+  kind: 'move-layer';
+  layer: LayerId;
+  index: number;
+}
+
+export interface SetLayerOp {
+  kind: 'set-layer';
+  layer: LayerId;
+  name?: string;
+  visible?: boolean;
+  /** 0..1 */
+  opacity?: number;
+}
+
+/** Composites a layer (with its opacity, if visible) onto the layer below it and removes it. */
+export interface MergeDownOp {
+  kind: 'merge-down';
+  layer: LayerId;
+}
+
 export interface UndoOp {
   kind: 'undo';
   target: OpId;
@@ -217,11 +295,13 @@ export interface RedoOp {
 }
 
 /** Ops that paint pixels inside the current canvas bounds. Rasterized by @tinta/drawing-engine renderOp. */
-export type DrawOp = StrokeOp | ShapeOp | FillOp | TextOp | ImageOp | SelectionOp | EraseRegionOp;
+export type DrawOp = StrokeOp | ShapeOp | FillOp | TextOp | ImageOp | SelectionOp | EraseRegionOp | AlphaMaskOp;
 /** Ops that replace the canvas bitmap (size or orientation). */
 export type CanvasOp = ResizeCanvasOp | ScaleCanvasOp | TransformCanvasOp | NewDocumentOp;
+/** Ops that change the layer stack (not pixels inside a layer). */
+export type LayerOp = AddLayerOp | DeleteLayerOp | DuplicateLayerOp | MoveLayerOp | SetLayerOp | MergeDownOp;
 export type HistoryOp = UndoOp | RedoOp;
-export type DocumentOp = DrawOp | CanvasOp | HistoryOp;
+export type DocumentOp = DrawOp | CanvasOp | LayerOp | HistoryOp;
 export type DocumentOpKind = DocumentOp['kind'];
 
 export interface OpEnvelope<T extends DocumentOp = DocumentOp> {
@@ -250,6 +330,22 @@ export function isCanvasOp(op: DocumentOp): op is CanvasOp {
   );
 }
 
+/** The shared asset an op draws from (images and remove-background masks), or null. */
+export function opAsset(op: DocumentOp): AssetId | null {
+  return op.kind === 'image' || op.kind === 'alpha-mask' ? op.asset : null;
+}
+
+export function isLayerOp(op: DocumentOp): op is LayerOp {
+  return (
+    op.kind === 'add-layer' ||
+    op.kind === 'delete-layer' ||
+    op.kind === 'duplicate-layer' ||
+    op.kind === 'move-layer' ||
+    op.kind === 'set-layer' ||
+    op.kind === 'merge-down'
+  );
+}
+
 export function isDrawOp(op: DocumentOp): op is DrawOp {
-  return !isHistoryOp(op) && !isCanvasOp(op);
+  return !isHistoryOp(op) && !isCanvasOp(op) && !isLayerOp(op);
 }

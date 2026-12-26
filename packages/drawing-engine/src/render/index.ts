@@ -15,7 +15,7 @@ export {
 export { createPrng, hashNoise } from './prng.js';
 export { floodFill, type PixelBuffer } from './flood-fill.js';
 export { layoutText, wrapText, fontString, textLineHeight, type TextLayout, type TextLine, type MeasureText } from './text.js';
-export { getStrokeBounds, rasterizeStroke } from './stroke.js';
+export { getStrokeBounds, rasterizeStroke, renderColorErasePreview } from './stroke.js';
 export { CoverageMask } from './mask.js';
 export { bresenham } from './pixel-line.js';
 export { polygonSpans } from './region.js';

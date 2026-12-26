@@ -48,6 +48,8 @@ describe('op validation', () => {
   });
 
   it('rejects malformed or oversized ops', () => {
+    expect(isDocumentOp({ ...stroke, tool: 'eraser', replace: '#000000' })).toBe(true);
+    expect(isDocumentOp({ ...stroke, tool: 'eraser', replace: 'black' })).toBe(false);
     expect(isDocumentOp({ ...stroke, color: 'red' })).toBe(false);
     expect(isDocumentOp({ ...stroke, points: [0, 0, 1] })).toBe(false);
     expect(isDocumentOp({ ...stroke, size: 0 })).toBe(false);

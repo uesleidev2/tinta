@@ -1,5 +1,6 @@
 import { BRUSH_KINDS, SHAPE_KINDS, type BrushKind } from '@tinta/shared';
 import * as actions from '../../editor/actions.js';
+import { removeBackground } from '../../editor/remove-background.js';
 import { useT } from '../../i18n/runtime.js';
 import { getApp, setApp, useApp, type ToolId } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
@@ -12,6 +13,8 @@ import {
   FillIcon,
   FlipIcon,
   FreeformSelectIcon,
+  LayersIcon,
+  RemoveBackgroundIcon,
   MagnifierIcon,
   OutlineIcon,
   PencilIcon,
@@ -29,7 +32,6 @@ import {
 import { ColorsGroup } from './ColorsGroup.js';
 import { DropdownButton, LargeSplitButton, RibbonGroup, ToolButton } from './parts.js';
 import { SizeButton } from './SizeButton.js';
-import { TextGroup } from './TextGroup.js';
 
 export function Ribbon() {
   const t = useT();
@@ -42,6 +44,8 @@ export function Ribbon() {
   const selectionMode = useApp((s) => s.selectionMode);
   const transparent = useApp((s) => s.transparentSelection);
   const hasSelection = useApp((s) => s.hasSelection);
+  const layersOpen = useApp((s) => s.layersOpen);
+  const removing = useApp((s) => s.backgroundTask) !== null;
 
   const pick = (id: ToolId) => editor.setTool(id);
   const toolButton = (id: ToolId, label: string, icon: React.ReactNode) => (
@@ -111,7 +115,13 @@ export function Ribbon() {
                 { type: 'item', id: 'r180', label: t('image.rotate180'), onSelect: () => actions.rotate(editor, 180) },
               ]}
             />
-            <ToolButton label={t('image.resize')} tooltip={t('image.resize') + ' (Ctrl+W)'} icon={<ResizeIcon />} onClick={() => setApp({ dialog: { type: 'resize' } })} />
+            <ToolButton className="rb-button--span2" label={t('image.resize')} tooltip={t('image.resize') + ' (Ctrl+W)'} icon={<ResizeIcon />} onClick={() => setApp({ dialog: { type: 'resize' } })} />
+            <ToolButton
+              label={t('image.removeBackground')}
+              icon={<RemoveBackgroundIcon />}
+              disabled={removing}
+              onClick={() => void removeBackground(editor, t).catch((e: unknown) => console.error(e))}
+            />
             <DropdownButton
               label={t('image.flip')}
               icon={<FlipIcon />}
@@ -218,7 +228,15 @@ export function Ribbon() {
 
         <ColorsGroup />
 
-        {tool === 'text' && <TextGroup />}
+        <RibbonGroup label={t('layers.title')} className="ribbon-group--layers">
+          <ToolButton
+            className="rb-button--layers"
+            label={t('layers.title')}
+            icon={<LayersIcon />}
+            selected={layersOpen}
+            onClick={() => setApp({ layersOpen: !getApp().layersOpen })}
+          />
+        </RibbonGroup>
       </div>
     </div>
   );
