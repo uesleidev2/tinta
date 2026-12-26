@@ -18,7 +18,7 @@
     <img alt="WebRTC" src="https://img.shields.io/badge/WebRTC-333333?style=flat-square&logo=webrtc&logoColor=white" />
   </p>
 
-  <img src="docs/media/tinta-modern.png" alt="Tinta with the Windows 11 look, layers panel open" width="880" />
+  <img src="docs/media/tinta-modern.png" alt="Tinta with the Windows 11 look, layers panel with a named group open" width="880" />
 </div>
 
 ## Highlights
@@ -34,7 +34,7 @@
 - **English and Portuguese.**
 
 <div align="center">
-  <img src="docs/media/tinta-classic-dark.png" alt="Classic Windows 10 look in dark mode, in a room with two people" width="880" />
+  <img src="docs/media/tinta-classic-dark.png" alt="Classic Windows 10 look in dark mode, in a room with two people, chatting" width="880" />
 </div>
 
 ## Features
