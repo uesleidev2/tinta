@@ -1,5 +1,6 @@
 import { createLogger, type DrawOp, type LayerId, type OpId, type PeerId, type Preview, type Rect, type StrokeOp } from '@tinta/shared';
 import type { Rasterizer } from './document/document.js';
+import { IncrementalStroke } from './render/stroke-preview.js';
 import type { Context2D, RenderEnv } from './render/types.js';
 
 const log = createLogger('engine:overlay');
@@ -7,7 +8,8 @@ const log = createLogger('engine:overlay');
 export type OverlayDrawer = (ctx: Context2D) => void;
 
 type RemoteItem =
-  | { type: 'op'; op: DrawOp }
+  /** `inc` caches a remote stroke's rasterized pixels so each new point paints only what changed (null: unsupported). */
+  | { type: 'op'; op: DrawOp; inc?: IncrementalStroke | null }
   | { type: 'region'; rect: Rect };
 
 export type OverlayItem = DrawOp | OverlayDrawer;
@@ -24,6 +26,8 @@ export class Overlay {
   private local: OverlayDrawer | null = null;
   private localLayer: () => LayerId | undefined = () => undefined;
   private dirty = true;
+  /** Local or pending items changed: they are drawn inside layers, so the view must recomposite the base. */
+  private layersDirty = true;
   private onDirty: (() => void) | null = null;
 
   constructor(
@@ -39,7 +43,25 @@ export class Overlay {
     return this.dirty;
   }
 
+  /** True once after local or pending items (drawn inside layers) changed; remote previews only touch the overlay. */
+  takeLayersDirty(): boolean {
+    const dirty = this.layersDirty;
+    this.layersDirty = false;
+    return dirty;
+  }
+
+  /** Something drawn inside layers changed (the default for callers outside the overlay). */
   invalidate(): void {
+    this.layersDirty = true;
+    this.invalidateOverlay();
+  }
+
+  private invalidateLayers(): void {
+    this.invalidate();
+  }
+
+  /** Only the overlay canvas (remote previews, untagged items) needs repainting. */
+  private invalidateOverlay(): void {
     if (this.dirty) return;
     this.dirty = true;
     this.onDirty?.();
@@ -48,7 +70,7 @@ export class Overlay {
   /** Pending draw ops are drawn inside `op.layer`; drawers inside `layer` when given. */
   addPending(id: OpId, item: OverlayItem, layer?: LayerId): void {
     this.pending.set(id, { item, layer: layer ?? (typeof item === 'function' ? undefined : item.layer) });
-    this.invalidate();
+    this.invalidateLayers();
   }
 
   /** Which layer the local tool preview belongs to (the active layer). */
@@ -69,7 +91,7 @@ export class Overlay {
   }
 
   removePending(id: OpId): void {
-    if (this.pending.delete(id)) this.invalidate();
+    if (this.pending.delete(id)) this.invalidateLayers();
   }
 
   hasPending(id: OpId): boolean {
@@ -78,7 +100,7 @@ export class Overlay {
 
   setLocal(drawer: OverlayDrawer | null): void {
     this.local = drawer;
-    this.invalidate();
+    this.invalidateLayers();
   }
 
   applyPreview(author: PeerId, preview: Preview): void {
@@ -109,26 +131,28 @@ export class Overlay {
         items.delete(preview.id);
         break;
     }
-    this.invalidate();
+    this.invalidateOverlay();
   }
 
   /** Drops pending ops and previews that have now been committed (or rejected). */
   settle(ids: Iterable<OpId>): void {
     let changed = false;
+    let layers = false;
     for (const id of ids) {
-      if (this.pending.delete(id)) changed = true;
+      if (this.pending.delete(id)) layers = true;
       for (const items of this.remote.values()) if (items.delete(id)) changed = true;
     }
-    if (changed) this.invalidate();
+    if (layers) this.invalidateLayers();
+    else if (changed) this.invalidateOverlay();
   }
 
   clearAuthor(author: PeerId): void {
-    if (this.remote.delete(author)) this.invalidate();
+    if (this.remote.delete(author)) this.invalidateOverlay();
   }
 
   clearRemote(): void {
     this.remote.clear();
-    this.invalidate();
+    this.invalidateOverlay();
   }
 
   /** Selection marquees other participants are showing, for the UI layer to draw crisply. */
@@ -145,7 +169,18 @@ export class Overlay {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     const env = this.env();
     for (const items of this.remote.values()) {
-      for (const item of items.values()) if (item.type === 'op') this.draw(ctx, item.op, env);
+      for (const item of items.values()) {
+        if (item.type !== 'op') continue;
+        const op = item.op;
+        if (item.inc === undefined) {
+          item.inc =
+            op.kind === 'stroke' && !op.erase && !op.replace && IncrementalStroke.supports(op, ctx.canvas.width, ctx.canvas.height)
+              ? new IncrementalStroke(op, ctx.canvas.width, ctx.canvas.height, env)
+              : null;
+        }
+        if (item.inc) item.inc.draw(ctx);
+        else this.draw(ctx, op, env);
+      }
     }
     for (const p of this.pending.values()) if (p.layer === undefined) this.draw(ctx, p.item, env);
     if (this.local && this.localLayer() === undefined) this.draw(ctx, this.local, env);

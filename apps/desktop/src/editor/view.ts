@@ -13,32 +13,33 @@ interface ZoomAnchor {
   clientY: number;
 }
 
+/** Below this many layers the whole stack is composited every frame (cheap enough, and no cache memory). */
+const SPLIT_MIN_LAYERS = 4;
+/** Layers flattened together into one cached chunk, so a change re-flattens at most this many layers. */
+const CHUNK = 8;
+
+type Stack = PaintDocument['layerStack'];
+type Ctx = ReturnType<typeof getContext>;
+
+interface Cached {
+  key: string;
+  surface: Surface;
+}
+
 /**
  * Owns the two document-resolution canvases (committed bitmap + overlay) and paints them on animation frames.
  * Zoom is applied by CSS scaling, so drawing never depends on the zoom level.
  */
-/** Below this many layers the whole stack is composited every frame (cheap enough, and no cache memory). */
-const SPLIT_MIN_LAYERS = 4;
-
-function flattenInto(ctx: ReturnType<typeof getContext>, stack: PaintDocument['layerStack'], from: number, to: number): void {
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  for (let i = from; i <= to; i++) {
-    const layer = stack[i]!;
-    if (!layer.visible || layer.opacity <= 0) continue;
-    ctx.globalAlpha = layer.opacity;
-    ctx.drawImage(layer.surface, 0, 0);
-  }
-  ctx.globalAlpha = 1;
-}
-
 export class CanvasView {
   private elements: Elements | null = null;
   private frame = 0;
   private baseDirty = true;
   private anchor: ZoomAnchor | null = null;
   private scratch: Surface | null = null;
-  private version = 0;
-  private split: { lo: number; hi: number; key: string; below: Surface; above: Surface } | null = null;
+  private split: { lo: number; hi: number } | null = null;
+  private below: Cached | null = null;
+  private above: Cached | null = null;
+  private chunks = new Map<number, Cached>();
 
   constructor(
     private readonly getDocument: () => PaintDocument,
@@ -66,7 +67,6 @@ export class CanvasView {
   }
 
   invalidateBase(): void {
-    this.version++;
     this.baseDirty = true;
     this.schedule();
   }
@@ -144,7 +144,8 @@ export class CanvasView {
     if (!el) return;
     const doc = this.getDocument();
     const overlayDirty = this.overlay.isDirty;
-    if (this.baseDirty || overlayDirty) {
+    const layersDirty = this.overlay.takeLayersDirty();
+    if (this.baseDirty || layersDirty) {
       this.baseDirty = false;
       const ctx = el.base.getContext('2d');
       if (ctx) this.paintLayers(ctx, doc);
@@ -157,8 +158,9 @@ export class CanvasView {
 
   /**
    * Composites the layers, drawing each layer's local pending work inside it (at its depth, with its opacity).
-   * Layers below and above the ones being drawn on are flattened once per document change and reused on every
-   * frame, so a frame costs a few draws however many layers there are.
+   * The layers below and above the ones being drawn on come from cached composites, rebuilt only when one of their
+   * own layers changes (and then from cached chunks of ${CHUNK} layers), so a frame costs a few draws however many
+   * layers there are, and another person drawing on one layer re-flattens only that layer's chunk.
    */
   private paintLayers(ctx: CanvasRenderingContext2D, doc: PaintDocument): void {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -173,20 +175,66 @@ export class CanvasView {
     if (lo < 0 && this.split && this.split.hi < stack.length) ({ lo, hi } = this.split);
     if (lo < 0 || stack.length < SPLIT_MIN_LAYERS) {
       this.split = null;
+      this.below = this.above = null;
+      this.chunks.clear();
       this.paintRange(ctx, doc, 0, stack.length - 1);
       return;
     }
-    const key = `${this.version}|${lo}|${hi}|${stack.length}|${doc.width}x${doc.height}`;
-    if (this.split?.key !== key) {
-      const below = this.split?.below.width === doc.width && this.split.below.height === doc.height ? this.split.below : browserSurfaces.create(doc.width, doc.height);
-      const above = this.split?.above.width === doc.width && this.split.above.height === doc.height ? this.split.above : browserSurfaces.create(doc.width, doc.height);
-      flattenInto(getContext(below), stack, 0, lo - 1);
-      flattenInto(getContext(above), stack, hi + 1, stack.length - 1);
-      this.split = { lo, hi, key, below, above };
-    }
-    ctx.drawImage(this.split.below, 0, 0);
+    this.split = { lo, hi };
+    this.below = this.side(this.below, doc, 0, lo - 1);
+    this.above = this.side(this.above, doc, hi + 1, stack.length - 1);
+    ctx.drawImage(this.below.surface, 0, 0);
     this.paintRange(ctx, doc, lo, hi);
-    ctx.drawImage(this.split.above, 0, 0);
+    ctx.drawImage(this.above.surface, 0, 0);
+  }
+
+  private layerKey(doc: PaintDocument, i: number): string {
+    const l = doc.layerStack[i]!;
+    return `${l.id}:${doc.layerRevision(l.id)}:${l.visible ? l.opacity : 0}`;
+  }
+
+  private rangeKey(doc: PaintDocument, from: number, to: number): string {
+    let key = `${doc.width}x${doc.height}|${from}`;
+    for (let i = from; i <= to; i++) key += '|' + this.layerKey(doc, i);
+    return key;
+  }
+
+  private surfaceFor(cached: Cached | null, doc: PaintDocument): Surface {
+    const s = cached?.surface;
+    return s && s.width === doc.width && s.height === doc.height ? s : browserSurfaces.create(doc.width, doc.height);
+  }
+
+  /** Composite of layers [from, to], reused while none of them changed. */
+  private side(cached: Cached | null, doc: PaintDocument, from: number, to: number): Cached {
+    const key = this.rangeKey(doc, from, to);
+    if (cached?.key === key) return cached;
+    const surface = this.surfaceFor(cached, doc);
+    const ctx = getContext(surface);
+    ctx.clearRect(0, 0, surface.width, surface.height);
+    for (let i = from; i <= to; i++) {
+      if (i % CHUNK === 0 && i + CHUNK - 1 <= to) {
+        ctx.drawImage(this.chunk(doc, i / CHUNK), 0, 0);
+        i += CHUNK - 1;
+      } else drawLayer(ctx, doc.layerStack, i);
+    }
+    ctx.globalAlpha = 1;
+    return { key, surface };
+  }
+
+  private chunk(doc: PaintDocument, index: number): Surface {
+    const from = index * CHUNK;
+    const to = from + CHUNK - 1;
+    const key = this.rangeKey(doc, from, to);
+    const cached = this.chunks.get(index);
+    if (cached?.key === key) return cached.surface;
+    const surface = this.surfaceFor(cached ?? null, doc);
+    const ctx = getContext(surface);
+    ctx.clearRect(0, 0, surface.width, surface.height);
+    for (let i = from; i <= to; i++) drawLayer(ctx, doc.layerStack, i);
+    ctx.globalAlpha = 1;
+    this.chunks.set(index, { key, surface });
+    for (const k of this.chunks.keys()) if (k * CHUNK >= doc.layerStack.length) this.chunks.delete(k);
+    return surface;
   }
 
   private paintRange(ctx: CanvasRenderingContext2D, doc: PaintDocument, from: number, to: number): void {
@@ -214,4 +262,11 @@ export class CanvasView {
     if (!this.scratch || this.scratch.width !== width || this.scratch.height !== height) this.scratch = browserSurfaces.create(width, height);
     return this.scratch;
   }
+}
+
+function drawLayer(ctx: Ctx, stack: Stack, i: number): void {
+  const layer = stack[i]!;
+  if (!layer.visible || layer.opacity <= 0) return;
+  ctx.globalAlpha = layer.opacity;
+  ctx.drawImage(layer.surface, 0, 0);
 }
