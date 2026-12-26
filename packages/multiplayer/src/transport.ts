@@ -64,16 +64,21 @@ export function createHostTransport(options: TransportOptions): HostTransport {
           log.warn('ignoring WebRTC offer: RTCPeerConnection unavailable');
           return;
         }
-        const link = createWebRtcLink({
-          role: 'answerer',
-          iceServers,
-          createPeerConnection: options.createPeerConnection,
-          sendSignal: (p) => signaling.signal(from, p),
-          connectTimeoutMs: options.connectTimeoutMs,
-          log: log.child(`direct:${from}`),
-        });
-        adopt(from, link);
-        link.handleSignal(payload);
+        let link: WebRtcLink;
+        try {
+          link = createWebRtcLink({
+            role: 'answerer',
+            iceServers,
+            createPeerConnection: options.createPeerConnection,
+            sendSignal: (p) => signaling.signal(from, p),
+            connectTimeoutMs: options.connectTimeoutMs,
+            log: log.child(`direct:${from}`),
+          });
+          adopt(from, link);
+          link.handleSignal(payload);
+        } catch (error) {
+          log.warn('ignoring WebRTC offer: cannot create a peer connection', error);
+        }
         return;
       }
       if (existing?.kind === 'direct') existing.handleSignal(payload);
@@ -133,14 +138,22 @@ export function createGuestTransport(options: GuestTransportOptions): GuestTrans
 
   const openDirect = (factory: RtcPeerConnectionFactory): Promise<WebRtcLink | null> =>
     new Promise((resolve) => {
-      const link = createWebRtcLink({
-        role: 'offerer',
-        iceServers,
-        createPeerConnection: factory,
-        sendSignal: (p) => signaling.signal(hostPeerId, p),
-        connectTimeoutMs: options.connectTimeoutMs,
-        log: log.child('direct'),
-      });
+      let link: WebRtcLink;
+      try {
+        link = createWebRtcLink({
+          role: 'offerer',
+          iceServers,
+          createPeerConnection: factory,
+          sendSignal: (p) => signaling.signal(hostPeerId, p),
+          connectTimeoutMs: options.connectTimeoutMs,
+          log: log.child('direct'),
+        });
+      } catch (error) {
+        // Browsers can expose RTCPeerConnection yet refuse to build one (policies, extensions): use the relay.
+        log.warn('direct link unavailable, using relay', error);
+        resolve(null);
+        return;
+      }
       current = link;
       const off = link.onState((state) => {
         if (state === 'open') {

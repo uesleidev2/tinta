@@ -114,6 +114,16 @@ describe('transports', () => {
     expect(hostLinks[0]!.link.state).toBe('closed');
   });
 
+  it('falls back to the relay when RTCPeerConnection exists but throws', async () => {
+    const throwing: RtcPeerConnectionFactory = () => {
+      throw new Error('blocked by policy');
+    };
+    const { guest, hostLinks } = setup(throwing, throwing);
+    const link = await guest.connect();
+    expect(link.kind).toBe('relay');
+    await roundTrip(link, hostLinks);
+  });
+
   it('closes relay links when signaling drops and refuses to connect until it is back', async () => {
     const { guest, hostLinks, guestSignaling, hostSignaling } = setup(null, null);
     const link = await guest.connect();
