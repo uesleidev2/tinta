@@ -65,6 +65,12 @@ export interface SocketSignalingOptions {
 
 type TypedSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
+/**
+ * The Socket.IO server dispatches events on a later tick and drops those still pending when a disconnect
+ * packet lands, so a final room:leave or relay frame needs a moment on the wire before the socket closes.
+ */
+const CLOSE_FLUSH_MS = 100;
+
 function unwrap<T>(response: Ack<T>): { ok: true } & T {
   if (!response.ok) throw new SessionError(response.error, response.message);
   return response;
@@ -205,7 +211,11 @@ class SocketSignaling implements SignalingClient {
     this.membership = null;
     this.events.clear();
     this.socket.removeAllListeners();
-    this.socket.disconnect();
+    if (!this.socket.connected) {
+      this.socket.disconnect();
+      return;
+    }
+    setTimeout(() => this.socket.disconnect(), CLOSE_FLUSH_MS);
   }
 
   private async request<T>(send: () => Promise<T>): Promise<T> {
