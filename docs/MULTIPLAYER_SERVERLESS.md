@@ -1,6 +1,6 @@
 # Serverless multiplayer (public MQTT signaling)
 
-The web app on GitHub Pages and the Windows app have no Tinta server behind them. They still need *signaling*
+The web app on GitHub Pages has no Tinta server behind it. They still need *signaling*
 (finding the host of a room, exchanging WebRTC offers/answers/candidates) and a *relay* for the rare peers that
 cannot connect directly. Both run over free public MQTT brokers, end-to-end encrypted, with the host's own
 browser acting as the room authority. Drawing data still flows peer to peer over WebRTC DataChannels whenever a
@@ -26,12 +26,12 @@ Order of precedence in the app:
 1. `?server=` in the page URL (`mqtt`, `wss://…` broker list, or `https://…` server).
 2. Settings → Collaboration → **Custom server** (same formats; stored in `localStorage` `tinta.signaling.v1`).
 3. Build-time `VITE_SIGNALING=mqtt|server` (with `VITE_SIGNALING_URL` as the server or broker list).
-4. Automatic: the Vite dev server (`npm run dev`) uses the Socket.IO server through its proxy; `*.github.io`,
-   the Windows app (`tauri://localhost`, `http://tauri.localhost`) and `file:` use MQTT; any other origin
+4. Automatic: the Vite dev server (`npm run dev`) uses the Socket.IO server through its proxy; `*.github.io`
+   and `file:` use MQTT; any other origin
    (e.g. `npm start`, or the same build on another static host) uses `auto:`.
 
-Invite links are `<origin><base path>?room=CODE`. From the Windows app they point at the public web app
-(`VITE_PUBLIC_URL`, default `https://uesleidev2.github.io/tinta/`), since `tauri://localhost` is not shareable.
+Invite links are `<origin><base path>?room=CODE`. From a `file:` page they point at the public web app
+(`VITE_PUBLIC_URL`, default `https://uesleidev2.github.io/tinta/`).
 
 ## Brokers
 
@@ -125,7 +125,7 @@ that need TURN use the MQTT relay.
 - **No server-side rate limiting.** A member with the code can flood the room; brokers limit per-client rates.
 - **Code collisions**: a new room's code is random and not checked for uniqueness (no global registry). With
   2³⁰ codes, two concurrent rooms sharing a code is vanishingly unlikely.
-- WebCrypto needs a secure context: https:// pages, `localhost` and `tauri.localhost` qualify; plain-http LAN
+- WebCrypto needs a secure context: https:// pages and `localhost` qualify; plain-http LAN
   addresses do not (they use the Socket.IO server anyway).
 
 ## Limits

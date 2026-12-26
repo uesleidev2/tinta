@@ -9,7 +9,7 @@ import {
   type Session,
   type SessionCloseReason,
 } from '@tinta/multiplayer';
-import { createLogger, formatRoomCode, normalizeRoomCode, type Participant } from '@tinta/shared';
+import { CHAT_HISTORY_LIMIT, createLogger, formatRoomCode, normalizeRoomCode, type Participant } from '@tinta/shared';
 import { tr } from '../i18n/runtime.js';
 import type { StringKey } from '../i18n/index.js';
 import { getApp, pushNotice, setApp } from '../state/store.js';
@@ -19,6 +19,7 @@ import { setInteraction } from './interaction.js';
 const log = createLogger('collab');
 
 const CUSTOM_SERVER_KEY = 'tinta.signaling.v1';
+const CHAT_NOTICE_MAX = 120;
 /** Where invite links point when the app runs from a non-shareable origin (the Windows app). */
 const PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined) || 'https://uesleidev2.github.io/tinta/';
 
@@ -50,9 +51,9 @@ export function toSignalingUrl(input: string): string | null {
   return null;
 }
 
-/** The Windows app (Tauri) and file:// pages have no server of ours and no shareable origin. */
+/** file:// pages have no server of ours and no shareable origin. */
 function isAppShell(): boolean {
-  return location.protocol === 'tauri:' || location.hostname === 'tauri.localhost' || location.protocol === 'file:';
+  return location.protocol === 'file:';
 }
 
 /**
@@ -125,7 +126,17 @@ const CLOSE_NOTICE: Record<SessionCloseReason, StringKey | null> = {
 /** Session-level UI bookkeeping: participants, join/leave notices, and falling back to solo on close. */
 function watch(editor: Editor, session: Session): void {
   let known = new Map<string, Participant>(session.getParticipants().map((p) => [p.peerId, p]));
-  setApp({ participants: session.getParticipants() });
+  setApp({ participants: session.getParticipants(), chat: [], chatUnread: 0 });
+  session.on('chat', (message, replay) => {
+    if (editor.session !== session) return;
+    const mine = message.author === editor.selfId;
+    const { chatOpen } = getApp();
+    setApp((s) => ({ chat: [...s.chat, message].slice(-CHAT_HISTORY_LIMIT), chatUnread: chatOpen || mine ? s.chatUnread : s.chatUnread + 1 }));
+    if (!chatOpen && !mine && !replay) {
+      const text = message.text.length > CHAT_NOTICE_MAX ? message.text.slice(0, CHAT_NOTICE_MAX - 1) + '…' : message.text;
+      pushNotice('info', `${message.name}: ${text}`, 5000);
+    }
+  });
   session.on('participants', (list) => {
     const next = new Map(list.map((p) => [p.peerId, p]));
     for (const p of list) {
@@ -155,7 +166,7 @@ function goSolo(editor: Editor): void {
   setInteraction({ remoteRegions: [] });
   editor.bindSession(solo);
   editor.adoptPendingInto(solo);
-  setApp({ participants: [] });
+  setApp({ participants: [], chat: [], chatOpen: false, chatUnread: 0 });
   setRoomInUrl(null);
 }
 
@@ -214,6 +225,14 @@ export async function joinRoom(editor: Editor, input: string): Promise<boolean> 
   } finally {
     setApp({ busy: null });
   }
+}
+
+/** Sends a chat line to the room; false when it was empty or the connection is not ready. */
+export function sendChat(editor: Editor, text: string): boolean {
+  if (editor.session.role === 'solo') return false;
+  if (editor.session.sendChat(text)) return true;
+  if (text.trim()) pushNotice('warning', tr('chat.notSent'), 4000);
+  return false;
 }
 
 export function leaveRoom(editor: Editor): void {

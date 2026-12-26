@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { AdjustEffect, BrushKind, GradientMode, GradientType, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
+import type { AdjustEffect, BrushKind, ChatMessage, GradientMode, GradientType, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
 import type { SessionState } from '@tinta/multiplayer';
 import type { LayerInfo } from '@tinta/drawing-engine';
 import { detectLanguage, type Language } from '../i18n/index.js';
@@ -99,6 +99,13 @@ export interface AppState {
   session: SessionState;
   participants: Participant[];
   collabOpen: boolean;
+  chat: ChatMessage[];
+  chatOpen: boolean;
+  chatUnread: number;
+  /** Layer groups folded in this window's layers panel (local only). */
+  collapsedGroups: string[];
+  /** Group whose name field opens for editing (right after New group). */
+  renamingGroup: string | null;
   busy: 'creating' | 'joining' | null;
 
   fileName: string | null;
@@ -183,6 +190,11 @@ export const useApp = create<AppState>()(
     session: initialSession(''),
     participants: [],
     collabOpen: false,
+    chat: [],
+    chatOpen: false,
+    chatUnread: 0,
+    collapsedGroups: [],
+    renamingGroup: null,
     busy: null,
 
     fileName: null,

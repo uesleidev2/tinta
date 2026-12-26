@@ -80,6 +80,21 @@ export const ChevronDownIcon = svg(<path d="M6 8l4 4 4-4" />);
 export const ChevronRightIcon = svg(<path d="M8 6l4 4-4 4" />);
 export const ChevronLeftIcon = svg(<path d="M12 6l-4 4 4 4" />);
 export const CheckIcon = svg(<path d="M4.5 10.5l3.5 3.5 7.5-8" />);
+export const ChatIcon = svg(
+  <>
+    <path d="M4.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v7.5a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3h-1A1.5 1.5 0 0 1 3 12.5V5a1.5 1.5 0 0 1 1.5-1.5z" />
+    <path d="M6.5 7.5h7" />
+    <path d="M6.5 10.5h4.5" />
+  </>,
+);
+
+export const SendIcon = svg(
+  <>
+    <path d="M3.5 10L16.5 3.5l-4 13-3-5.5z" />
+    <path d="M9.5 11l7-7.5" />
+  </>,
+);
+
 export const CloseIcon = svg(
   <>
     <path d="M5 5l10 10" />
@@ -602,6 +617,18 @@ export function ShapeIcon({ shape, size = 20 }: { shape: ShapeKind; size?: numbe
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1} strokeLinejoin="round" strokeLinecap="round" aria-hidden="true" focusable="false">
       {SHAPE_PATHS[shape]}
+    </svg>
+  );
+}
+
+const printLine = { fill: 'none', stroke: 'currentColor', strokeWidth: 1, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+export function PrintIcon({ size = 20, ...rest }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true" focusable="false" {...printLine} {...rest}>
+      <path d="M5.5 7.5v-4h9v4" />
+      <path d="M5.5 13.5h-2v-5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v5h-2" />
+      <rect x="5.5" y="11.5" width="9" height="5" />
     </svg>
   );
 }

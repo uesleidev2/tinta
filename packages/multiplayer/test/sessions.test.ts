@@ -219,6 +219,66 @@ describe('host + guest sessions', () => {
     expect(xs[0]).toBe(0);
   });
 
+  it('stamps cursors with an increasing seq and the sample time', async () => {
+    const { host, join } = await setup();
+    const a = await join('Ana');
+    const got: Array<{ seq?: number; t?: number }> = [];
+    host.on('cursor', (_author, cursor) => got.push(cursor));
+    a.sendCursor({ x: 1, y: 1, visible: true });
+    await sleep(25);
+    a.sendCursor({ x: 2, y: 2, visible: true });
+    await waitFor(() => got.length === 2);
+    expect(got[1]!.seq!).toBeGreaterThan(got[0]!.seq!);
+    expect(typeof got[0]!.t).toBe('number');
+  });
+
+  it('delivers chat to everyone once, with host-stamped author, name and color', async () => {
+    const { host, hostId, join } = await setup();
+    const a = await join('Ana');
+    const b = await join('Bia');
+    const aId = a.getState().selfId;
+    const seen = { host: [] as string[], a: [] as string[], b: [] as string[] };
+    host.on('chat', (m, replay) => seen.host.push(`${m.name}:${m.text}:${replay}`));
+    a.on('chat', (m, replay) => seen.a.push(`${m.name}:${m.text}:${replay}`));
+    b.on('chat', (m, replay) => seen.b.push(`${m.name}:${m.text}:${replay}`));
+
+    const mine = a.sendChat('  oi\u0007 pessoal  ');
+    expect(mine?.text).toBe('oi pessoal');
+    expect(mine?.author).toBe(aId);
+    expect(host.sendChat('   ')).toBeNull();
+    await waitFor(() => seen.b.length === 1 && seen.host.length === 1);
+    host.sendChat('bem-vinda');
+    await waitFor(() => seen.a.length === 2 && seen.b.length === 2);
+    await sleep(30);
+    expect(seen.a).toEqual(['Ana:oi pessoal:false', 'Host:bem-vinda:false']);
+    expect(seen.b).toEqual(['Ana:oi pessoal:false', 'Host:bem-vinda:false']);
+    expect(seen.host).toEqual(['Ana:oi pessoal:false', 'Host:bem-vinda:false']);
+
+    const colors = new Map(host.getParticipants().map((p) => [p.peerId, p.color]));
+    const fromHost: string[] = [];
+    b.on('chat', (m) => fromHost.push(`${m.author === hostId}:${m.color === colors.get(hostId)}`));
+    host.sendChat('cor');
+    await waitFor(() => fromHost.length === 1);
+    expect(fromHost).toEqual(['true:true']);
+  });
+
+  it('replays recent chat to late joiners, marked as replay', async () => {
+    const { host, join } = await setup();
+    const a = await join('Ana');
+    const atHost: string[] = [];
+    host.on('chat', (m) => atHost.push(m.text));
+    a.sendChat('primeira');
+    await waitFor(() => atHost.length === 1);
+    host.sendChat('segunda');
+    const late = await join('Caio');
+    const got: string[] = [];
+    late.on('chat', (m, replay) => got.push(`${m.text}:${replay}`));
+    await waitFor(() => got.length === 2);
+    late.sendChat('cheguei');
+    await sleep(30);
+    expect(got).toEqual(['primeira:true', 'segunda:true', 'cheguei:false']);
+  });
+
   it('forwards an asset before the commit that uses it, and rejects unknown assets', async () => {
     const { host, hostDoc, join } = await setup();
     const a = await join('Ana');

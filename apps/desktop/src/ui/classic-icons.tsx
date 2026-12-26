@@ -597,3 +597,17 @@ export const SHAPE_FILL_ICONS: Record<ShapeFill, ReturnType<typeof icon>> = {
     </>,
   ),
 };
+
+const printClassic = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+export function ClassicPrintIcon({ size = 32, style, ...rest }: IconProps) {
+  return (
+    <svg style={{ color: 'var(--cl-ink, #1e3a6a)', ...style }} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" {...printClassic} {...rest}>
+      <rect x="8.5" y="3.5" width="15" height="9" fill="#fff" stroke="currentColor" />
+      <path d="M3.5 12.5h25v11h-25z" fill="#c9d3df" stroke="currentColor" />
+      <circle cx="24.5" cy="16" r="1.2" fill="#2e8b30" />
+      <path d="M8.5 19.5h15v9h-15z" fill="#fff" stroke="currentColor" />
+      <path d="M11 23h10M11 26h7" stroke="#9fb4d2" />
+    </svg>
+  );
+}

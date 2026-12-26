@@ -97,7 +97,7 @@ marker strokes, oil streaks, pencil hatching, watercolor rim from closeness to t
 pixel-identical on every peer and the live preview equals the commit; none and solid keep the canvas path.
 
 ### D20. Serverless signaling over public MQTT brokers, host as room authority
-GitHub Pages and the Windows app have no server, so signaling and the relay fallback also run over free public
+GitHub Pages has no server, so signaling and the relay fallback also run over free public
 MQTT brokers (EMQX, HiveMQ, Mosquitto), all at once with per-broker rate limits and IV-based de-duplication, via a
 hand-written MQTT 3.1.1-over-WebSocket client (QoS 0 only; no dependency). The host's client answers peeks and
 joins (no answer = not-found), enforces capacity and kicks, and exchanges heartbeats with guests. Topic ids and
@@ -127,14 +127,26 @@ both `polygonSpans` and canvas `evenodd` paths, so move, copy, delete, crop, inv
 effects work unchanged. Masks above `MAX_STROKE_POINTS` drop their smallest contours. The marquee draws the separate
 contours. Shift+click adds to and Alt+click subtracts from any current selection (combined as pixel masks).
 
-### D22. Windows app with Tauri 2 around the unchanged web build
-Revises D7: friends on Windows get an installer. Tauri 2 (WebView2, ~10 MB installer) wraps the same `dist`
-instead of Electron (a bundled Chromium, ~100 MB). The page reaches Windows only through `apps/desktop/src/platform`,
-feature-detected with `isTauri()`, so the browser build is unchanged and mixed rooms stay identical. Native work is
-three small Rust commands (read/write image files, set the desktop background via `SystemParametersInfoW` and the
-`WallpaperStyle`/`TileWallpaper` registry values) plus the official dialog, single-instance and window-state
-plugins; no fs plugin, so the page cannot read or write arbitrary files, only image extensions through those
-commands. Files are passed as raw IPC bodies (paths percent-encoded in a header), not JSON arrays. The native
-drop handler is off so HTML5 drops reach the canvas like in the browser. The NSIS installer is per user (no admin)
-and registers "Open with" entries without taking over default apps. Unsaved changes are tracked as
-`pixelsVersion` changed since the last open/save/new. Details in docs/WINDOWS_APP.md.
+### D22. Web only
+A Tauri 2 Windows app was built and then dropped: the GitHub Pages site already does everything two friends need,
+with nothing to install or code-sign. The native layer (`src/platform`, Tauri deps, wallpaper and native dialogs)
+was removed so the browser build is the only build. File > Save still writes back to the opened file through the
+File System Access API in Edge and Chrome.
+
+### D23. Room chat and smoothed cursors on the existing peer links
+Chat lines are reliable peer messages: a guest sends `{ t: 'chat', id, text }`, the host stamps author, name, color
+and time, keeps the last 200 lines, fans them out and sends them in the welcome (marked as replay, so late joiners
+get no toasts). The sender shows its own line at once and drops the echo by id. Cursor updates stay on the
+unordered channel but carry a per-sender `seq` (late packets are dropped) and the sample time `t`; receivers replay
+the path 70 ms behind with linear interpolation instead of CSS transitions, keep the cursor through 250 ms of
+"hidden" (the hide is sent twice since it can be lost), track it over the whole workspace and only dim it when idle.
+
+### D24. Layer names and groups as layer metadata
+`set-layer` gained `group` (and `add-layer` an optional `group`): a group is a label on layers, not a node in the
+stack, so compositing, undo and sync are unchanged and every peer converges. The panel draws a header for each
+contiguous run of a group; joining a group moves the layer next to its members. Collapsing is local to each window.
+
+### D25. Autosave in IndexedDB
+Every change (debounced 1.5 s, at most 5 s apart, flushed when the tab is hidden) stores the document snapshot
+(floor PNGs, history, assets) and the file name in IndexedDB. A fresh tab restores it with authors remapped to the
+new editor id, so Undo and Redo keep working after a reload.

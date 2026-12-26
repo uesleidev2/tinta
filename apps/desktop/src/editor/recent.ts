@@ -6,13 +6,12 @@ const DB = 'tinta';
 const STORE = 'recent';
 const LIMIT = 9;
 
-/** A file opened or saved recently: a browser file handle, or a path in the desktop app. */
+/** A file opened or saved recently, remembered by its browser file handle. */
 export interface RecentFile {
   id: string;
   name: string;
   time: number;
   handle?: FileSystemFileHandle;
-  path?: string;
 }
 
 let entries: RecentFile[] = [];
@@ -58,14 +57,13 @@ async function load(): Promise<void> {
 }
 
 async function sameFile(a: RecentFile, b: Omit<RecentFile, 'id' | 'time'>): Promise<boolean> {
-  if (a.path && b.path) return a.path.toLowerCase() === b.path.toLowerCase();
   if (a.handle && b.handle) return a.handle.isSameEntry(b.handle).catch(() => false);
   return false;
 }
 
 /** Puts a file at the top of the recent list (Paint keeps the last nine). */
 export async function addRecent(file: Omit<RecentFile, 'id' | 'time'>): Promise<void> {
-  if (!file.handle && !file.path) return;
+  if (!file.handle) return;
   await load();
   const keep: RecentFile[] = [];
   for (const entry of entries) if (!(await sameFile(entry, file))) keep.push(entry);
@@ -101,18 +99,9 @@ export async function ensurePermission(handle: FileSystemFileHandle, mode: 'read
   return (await h.requestPermission?.({ mode })) === 'granted';
 }
 
-type PathReader = (path: string) => Promise<File>;
-let pathReader: PathReader | null = null;
-
-/** The desktop app registers how to read a recent file by path. */
-export function setRecentPathReader(reader: PathReader | null): void {
-  pathReader = reader;
-}
-
 /** Reads a recent file, asking the browser for permission again when needed. Null when it is gone. */
 export async function readRecent(entry: RecentFile): Promise<File | null> {
   try {
-    if (entry.path) return pathReader ? await pathReader(entry.path) : null;
     const handle = entry.handle;
     if (!handle) return null;
     if (!(await ensurePermission(handle, 'read'))) return null;

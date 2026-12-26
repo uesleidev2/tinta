@@ -18,6 +18,8 @@ export interface FloorLayer {
   visible: boolean;
   /** 0..1 */
   opacity: number;
+  /** Group label; absent or '' for none. */
+  group?: string;
   /** base64 PNG (with alpha) */
   image: string;
 }

@@ -1,6 +1,6 @@
 import type { Asset, SyncPayload } from './document.js';
 import type { CommittedOp, OpEnvelope, OpId, PeerId } from './ops.js';
-import type { CursorState, Participant, Preview } from './session.js';
+import type { ChatMessage, CursorState, Participant, Preview } from './session.js';
 
 /**
  * Messages exchanged over a peer link (WebRTC DataChannel or server relay).
@@ -16,11 +16,13 @@ export type GuestMessage =
   | { t: 'preview'; preview: Preview }
   /** unreliable */
   | { t: 'cursor'; cursor: CursorState }
+  | { t: 'chat'; id: string; text: string }
   /** unreliable. `rttMs` reports the guest's last measured round trip so the host can publish it. */
   | { t: 'ping'; nonce: number; sentAt: number; rttMs?: number | null };
 
 export type HostMessage =
-  | { t: 'welcome'; you: Participant; participants: Participant[]; sync: SyncPayload }
+  /** `chat` carries the room's recent chat so late joiners see the conversation. */
+  | { t: 'welcome'; you: Participant; participants: Participant[]; sync: SyncPayload; chat?: ChatMessage[] }
   | { t: 'commit'; ops: CommittedOp[] }
   | { t: 'reject'; opId: OpId; reason: string }
   | { t: 'asset'; asset: Asset }
@@ -28,6 +30,7 @@ export type HostMessage =
   /** unreliable */
   | { t: 'cursor'; author: PeerId; cursor: CursorState }
   | { t: 'participants'; participants: Participant[] }
+  | { t: 'chat'; message: ChatMessage }
   /** unreliable */
   | { t: 'pong'; nonce: number; sentAt: number }
   | { t: 'closing'; reason: 'host-left' | 'kicked' };

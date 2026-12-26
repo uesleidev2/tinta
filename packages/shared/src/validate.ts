@@ -1,8 +1,10 @@
 import {
+  CHAT_HISTORY_LIMIT,
   MAX_ASSET_BYTES,
   MAX_BRUSH_SIZE,
   MAX_CANVAS_AREA,
   MAX_CANVAS_DIMENSION,
+  MAX_CHAT_LENGTH,
   MAX_FONT_SIZE,
   MAX_LAYER_NAME,
   MAX_LAYERS,
@@ -30,7 +32,7 @@ import {
   type TextOp,
 } from './ops.js';
 import type { GuestMessage, HostMessage } from './peer.js';
-import type { CursorState, Preview, StrokeStyle } from './session.js';
+import type { ChatMessage, CursorState, Preview, StrokeStyle } from './session.js';
 
 /*
  * Runtime validation for everything that crosses a trust boundary (server <- client, host <- guest, guest <- host).
@@ -217,7 +219,7 @@ export function isDocumentOp(v: unknown): v is DocumentOp {
         isMask(v.mask)
       );
     case 'add-layer':
-      return isId(v.layer) && isLayerIndex(v.index) && isStr(v.name, MAX_LAYER_NAME);
+      return isId(v.layer) && isLayerIndex(v.index) && isStr(v.name, MAX_LAYER_NAME) && (v.group === undefined || isStr(v.group, MAX_LAYER_NAME));
     case 'delete-layer':
     case 'merge-down':
       return isId(v.layer);
@@ -229,6 +231,7 @@ export function isDocumentOp(v: unknown): v is DocumentOp {
       return (
         isId(v.layer) &&
         (v.name === undefined || isStr(v.name, MAX_LAYER_NAME)) &&
+        (v.group === undefined || isStr(v.group, MAX_LAYER_NAME)) &&
         optBool(v.visible) &&
         (v.opacity === undefined || isOpacity(v.opacity))
       );
@@ -283,7 +286,39 @@ export function isPreview(v: unknown): v is Preview {
 }
 
 export function isCursorState(v: unknown): v is CursorState {
-  return isObj(v) && isCoord(v.x) && isCoord(v.y) && isBool(v.visible);
+  return (
+    isObj(v) &&
+    isCoord(v.x) &&
+    isCoord(v.y) &&
+    isBool(v.visible) &&
+    (v.seq === undefined || (isInt(v.seq) && v.seq >= 0)) &&
+    (v.t === undefined || isNum(v.t))
+  );
+}
+
+/** Strips control characters and trims; returns null for empty or non-string input. Newlines are kept. */
+export function sanitizeChatText(input: unknown): string | null {
+  if (typeof input !== 'string') return null;
+  const text = input
+    .replace(/\r\n?/g, '\n')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, MAX_CHAT_LENGTH);
+  return text.length > 0 ? text : null;
+}
+
+export function isChatMessage(v: unknown): v is ChatMessage {
+  return (
+    isObj(v) &&
+    isId(v.id) &&
+    isId(v.author) &&
+    sanitizeName(v.name) !== null &&
+    isColor(v.color) &&
+    isStr(v.text, MAX_CHAT_LENGTH) &&
+    sanitizeChatText(v.text) !== null &&
+    isNum(v.at)
+  );
 }
 
 export function sanitizeName(input: unknown): string | null {
@@ -311,6 +346,8 @@ export function parseGuestMessage(raw: unknown): GuestMessage | null {
       return isPreview(raw.preview) ? (raw as GuestMessage) : null;
     case 'cursor':
       return isCursorState(raw.cursor) ? (raw as GuestMessage) : null;
+    case 'chat':
+      return isId(raw.id) && isStr(raw.text, MAX_CHAT_LENGTH * 2) && sanitizeChatText(raw.text) !== null ? (raw as GuestMessage) : null;
     case 'ping':
       return isNum(raw.nonce) && isNum(raw.sentAt) && (raw.rttMs === undefined || raw.rttMs === null || inRange(raw.rttMs, 0, 60_000))
         ? (raw as GuestMessage)
@@ -328,7 +365,12 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
   if (!isObj(raw)) return null;
   switch (raw.t) {
     case 'welcome':
-      return isObj(raw.you) && Array.isArray(raw.participants) && isObj(raw.sync) ? (raw as HostMessage) : null;
+      return isObj(raw.you) &&
+        Array.isArray(raw.participants) &&
+        isObj(raw.sync) &&
+        (raw.chat === undefined || (Array.isArray(raw.chat) && raw.chat.length <= CHAT_HISTORY_LIMIT && raw.chat.every(isChatMessage)))
+        ? (raw as HostMessage)
+        : null;
     case 'commit':
       return Array.isArray(raw.ops) && raw.ops.every((c) => isObj(c) && isInt(c.seq) && isOpEnvelope(c))
         ? (raw as HostMessage)
@@ -343,6 +385,8 @@ export function parseHostMessage(raw: unknown): HostMessage | null {
       return isId(raw.author) && isCursorState(raw.cursor) ? (raw as HostMessage) : null;
     case 'participants':
       return Array.isArray(raw.participants) ? (raw as HostMessage) : null;
+    case 'chat':
+      return isChatMessage(raw.message) ? (raw as HostMessage) : null;
     case 'pong':
       return isNum(raw.nonce) && isNum(raw.sentAt) ? (raw as HostMessage) : null;
     case 'closing':

@@ -1,10 +1,12 @@
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 
 export const MAX_PARTICIPANTS = 8;
 export const MAX_NAME_LENGTH = 32;
+export const MAX_CHAT_LENGTH = 500;
+export const CHAT_HISTORY_LIMIT = 200;
 
 export const DEFAULT_CANVAS_WIDTH = 1152;
 export const DEFAULT_CANVAS_HEIGHT = 648;

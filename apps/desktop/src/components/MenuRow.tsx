@@ -8,8 +8,6 @@ import { useT } from '../i18n/runtime.js';
 import { getApp, pushNotice, setApp, useApp } from '../state/store.js';
 import { useEditor } from '../ui/EditorContext.js';
 import { Menu, type MenuEntry } from '../ui/Menu.js';
-import { isNative, setWallpaper, WALLPAPER_STYLES } from '../platform/index.js';
-import { PrintIcon, WallpaperIcon } from '../platform/icons.js';
 import {
   CopyIcon,
   CutIcon,
@@ -32,6 +30,7 @@ import {
   UndoIcon,
   ZoomInIcon,
   ZoomOutIcon,
+  PrintIcon,
 } from '../ui/icons.js';
 import { CollabButton } from './collab/CollabButton.js';
 import { ADJUSTMENTS, EFFECTS, adjustMenu } from './adjust/menus.js';
@@ -107,22 +106,6 @@ export function MenuRow() {
       { type: 'separator' },
       ...(canShare
         ? [{ type: 'item' as const, id: 'share', label: t('file.share'), icon: <ShareIcon />, onSelect: run(() => actions.share(editor)) }]
-        : []),
-      ...(isNative()
-        ? [
-            {
-              type: 'item' as const,
-              id: 'wallpaper',
-              label: t('platform.wallpaper'),
-              icon: <WallpaperIcon />,
-              submenu: WALLPAPER_STYLES.map((style) => ({
-                type: 'item' as const,
-                id: 'wallpaper-' + style,
-                label: t(style === 'fill' ? 'platform.wallpaperFill' : style === 'tile' ? 'platform.wallpaperTile' : 'platform.wallpaperCenter'),
-                onSelect: run(() => setWallpaper(editor, t, style)),
-              })),
-            },
-          ]
         : []),
       { type: 'item', id: 'props', label: t('file.properties'), icon: <PropertiesIcon />, shortcut: 'Ctrl+E', onSelect: () => setApp({ dialog: { type: 'properties' } }) },
       ...(role !== 'solo'

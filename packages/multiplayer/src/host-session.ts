@@ -1,11 +1,15 @@
 import {
+  CHAT_HISTORY_LIMIT,
   PARTICIPANT_COLORS,
   PROTOCOL_VERSION,
+  createId,
   createLogger,
   isUnreliableMessage,
   parseGuestMessage,
+  sanitizeChatText,
   sanitizeName,
   type Asset,
+  type ChatMessage,
   type CommittedOp,
   type CursorState,
   type GuestMessage,
@@ -76,6 +80,8 @@ class HostSessionImpl implements HostSession {
   private readonly sequencer: Sequencer;
   private readonly transport: HostTransport;
   private readonly cursor: Throttle<CursorState>;
+  private readonly chat: ChatMessage[] = [];
+  private cursorSeq = 0;
   private readonly offs: Array<() => void> = [];
   private readonly rttTimer: ReturnType<typeof setInterval>;
   private rttDirty = false;
@@ -166,7 +172,12 @@ class HostSessionImpl implements HostSession {
   }
 
   sendCursor(cursor: CursorState): void {
-    if (!this.closed) this.cursor.push(cursor);
+    if (!this.closed) this.cursor.push({ ...cursor, seq: ++this.cursorSeq, t: Math.round(performance.now()) });
+  }
+
+  sendChat(text: string): ChatMessage | null {
+    if (this.closed) return null;
+    return this.postChat(this.self, createId(), text);
   }
 
   kick(peerId: PeerId): void {
@@ -286,6 +297,9 @@ class HostSessionImpl implements HostSession {
         this.events.emit('cursor', guest.peerId, message.cursor);
         this.broadcast({ t: 'cursor', author: guest.peerId, cursor: message.cursor }, guest.peerId);
         return;
+      case 'chat':
+        this.postChat(guest.participant, message.id, message.text, guest.peerId);
+        return;
       case 'ping': {
         link.send({ t: 'pong', nonce: message.nonce, sentAt: message.sentAt }, false);
         const rtt = reportedRtt(message as PingMessage);
@@ -321,12 +335,24 @@ class HostSessionImpl implements HostSession {
     guest.participant = guest.participant
       ? { ...guest.participant, name, link: link.kind }
       : { peerId: guest.peerId, name, color: this.pickColor(), role: 'guest', link: link.kind, rttMs: null };
-    link.send({ t: 'welcome', you: { ...guest.participant }, participants: this.participantList(), sync }, true);
+    link.send({ t: 'welcome', you: { ...guest.participant }, participants: this.participantList(), sync, chat: [...this.chat] }, true);
     guest.phase = 'ready';
     const backlog = guest.backlog;
     guest.backlog = [];
     for (const message of backlog) link.send(message, true);
     this.publishParticipants();
+  }
+
+  /** Stamps, records and fans out a chat line. The sender (`except`) already shows its own copy. */
+  private postChat(from: Participant, id: string, raw: string, except?: PeerId): ChatMessage | null {
+    const text = sanitizeChatText(raw);
+    if (!text || this.chat.some((m) => m.id === id)) return null;
+    const message: ChatMessage = { id, author: from.peerId, name: from.name, color: from.color, text, at: Date.now() };
+    this.chat.push(message);
+    if (this.chat.length > CHAT_HISTORY_LIMIT) this.chat.splice(0, this.chat.length - CHAT_HISTORY_LIMIT);
+    this.events.emit('chat', message, false);
+    this.broadcast({ t: 'chat', message }, except);
+    return message;
   }
 
   private sendTo(guest: GuestPeer, message: HostMessage): void {

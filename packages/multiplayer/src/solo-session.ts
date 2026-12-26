@@ -42,6 +42,7 @@ export function createSoloSession(options: SoloSessionOptions): Session {
     shareAsset() {},
     sendPreview() {},
     sendCursor() {},
+    sendChat: () => null,
     kick() {},
     leave() {
       if (closed) return;

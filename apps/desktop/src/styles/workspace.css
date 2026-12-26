@@ -170,7 +170,11 @@
   left: 0;
   top: 0;
   will-change: transform;
-  transition: transform 60ms linear;
+  transition: opacity 400ms ease;
+}
+
+.peer-cursor.is-idle {
+  opacity: 0.55;
 }
 
 .peer-cursor svg {
@@ -191,6 +195,36 @@
   border-radius: 8px;
   white-space: nowrap;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.peer-cursor__bubble {
+  position: absolute;
+  left: 12px;
+  top: 37px;
+  width: max-content;
+  max-width: 220px;
+  padding: 4px 9px 5px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+  background: var(--flyout-bg, #fff);
+  border: 2px solid var(--peer);
+  border-radius: 4px 12px 12px 12px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  animation: peer-bubble-in 160ms ease-out;
+}
+
+.peer-cursor__bubble[hidden] {
+  display: none;
+}
+
+@keyframes peer-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .brush-cursor {

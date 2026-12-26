@@ -14,11 +14,14 @@ import { CanvasContextMenu } from './CanvasContextMenu.js';
 import { LayersPanel } from './LayersPanel.js';
 import { Rulers } from './Rulers.js';
 import { ThumbnailWindow } from './ThumbnailWindow.js';
+import { ChatWindow } from '../collab/ChatWindow.js';
 import { TextBar } from '../ribbon/TextGroup.js';
 import { useT } from '../../i18n/runtime.js';
 import * as actions from '../../editor/actions.js';
 
 const LAYERS_PANEL_ROOM = 150;
+/** The hide is sent twice because cursor updates travel unreliably and a lost hide would strand the cursor. */
+const CURSOR_HIDE_REPEAT_MS = 400;
 
 interface Pan {
   pointerId: number;
@@ -53,12 +56,21 @@ export function Workspace() {
   const layersOpen = useApp((s) => s.layersOpen);
   const showRulers = useApp((s) => s.showRulers);
   const showThumbnail = useApp((s) => s.showThumbnail);
+  const chatOpen = useApp((s) => s.chatOpen && s.session.role !== 'solo');
   const task = useApp((s) => s.backgroundTask);
   const t = useT();
   const pan = useRef<Pan | null>(null);
   const [panning, setPanning] = useState<'ready' | 'active' | null>(null);
   const spaceHeld = useRef(false);
   const rightDown = useRef<{ x: number; y: number } | null>(null);
+  const cursorHide = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (cursorHide.current) clearTimeout(cursorHide.current);
+    },
+    [],
+  );
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
   // Space + drag pans like the hand tool in most editors; middle-button drag always pans.
@@ -191,7 +203,25 @@ export function Workspace() {
   const onFramePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const p = toPointer(e);
     editor.pointerMove(e.pointerId, p);
+  };
+
+  const shareCursor = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' && !e.isPrimary) return;
+    if (cursorHide.current) {
+      clearTimeout(cursorHide.current);
+      cursorHide.current = null;
+    }
+    const p = editor.view.clientToDoc(e.clientX, e.clientY);
     editor.session.sendCursor({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, visible: true });
+  };
+
+  const hideCursor = () => {
+    editor.session.sendCursor({ x: 0, y: 0, visible: false });
+    if (cursorHide.current) clearTimeout(cursorHide.current);
+    cursorHide.current = setTimeout(() => {
+      cursorHide.current = null;
+      editor.session.sendCursor({ x: 0, y: 0, visible: false });
+    }, CURSOR_HIDE_REPEAT_MS);
   };
 
   const onFramePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -216,6 +246,7 @@ export function Workspace() {
     <div
       className="workspace-wrap"
       data-rulers={showRulers ? 'on' : undefined}
+      data-layers={layersOpen ? 'on' : undefined}
       onDragOver={(e) => {
         if (![...e.dataTransfer.items].some((item) => item.kind === 'file' && item.type.startsWith('image/'))) return;
         e.preventDefault();
@@ -257,9 +288,10 @@ export function Workspace() {
           const still = !start || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4;
           if (still && getApp().tool === 'select' && frame.current?.contains(e.target as Node)) setMenuAt({ x: e.clientX, y: e.clientY });
         }}
+        onPointerMove={shareCursor}
         onPointerLeave={() => {
           setApp({ pointer: null });
-          editor.session.sendCursor({ x: 0, y: 0, visible: false });
+          hideCursor();
         }}
       >
         <div className="workspace__stage" style={{ padding }}>
@@ -289,6 +321,7 @@ export function Workspace() {
       {!classic && <SideSliders />}
       <CanvasContextMenu at={menuAt} onClose={() => setMenuAt(null)} />
       <LayersPanel />
+      {chatOpen && <ChatWindow />}
       {showThumbnail && <ThumbnailWindow scroller={scroller} frame={frame} />}
       {!classic && <TextBar />}
       {task && (

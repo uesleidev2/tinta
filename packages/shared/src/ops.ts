@@ -327,6 +327,8 @@ export interface AddLayerOp {
   layer: LayerId;
   index: number;
   name: string;
+  /** Group the new layer joins; absent or '' for none. */
+  group?: string;
 }
 
 export interface DeleteLayerOp {
@@ -353,6 +355,8 @@ export interface SetLayerOp {
   kind: 'set-layer';
   layer: LayerId;
   name?: string;
+  /** Group label shown in the layers panel; '' removes the layer from its group. */
+  group?: string;
   visible?: boolean;
   /** 0..1 */
   opacity?: number;

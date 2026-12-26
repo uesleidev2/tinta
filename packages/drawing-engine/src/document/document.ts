@@ -42,6 +42,8 @@ export interface LayerInfo {
   visible: boolean;
   /** 0..1 */
   opacity: number;
+  /** Group label in the layers panel; '' for none. Metadata only: it never changes how layers composite. */
+  group: string;
 }
 
 export interface Layer extends LayerInfo {
@@ -81,7 +83,7 @@ interface Checkpoint {
 }
 
 function layersSignature(layers: readonly Layer[]): string {
-  return layers.map((l) => `${l.id}|${l.name}|${l.visible ? 1 : 0}|${l.opacity}`).join(';');
+  return layers.map((l) => `${l.id}|${l.name}|${l.visible ? 1 : 0}|${l.opacity}|${l.group}`).join(';');
 }
 
 export function getContext(surface: Surface): Context2D {
@@ -134,7 +136,7 @@ export class PaintDocument {
   static blank(deps: DocumentDeps, width: number, height: number, background = '#ffffff'): PaintDocument {
     const surface = deps.surfaces.create(width, height);
     deps.surfaces.fill(surface, background);
-    return new PaintDocument(deps, createId(), [{ id: createId(), name: '', visible: true, opacity: 1, surface }], 0);
+    return new PaintDocument(deps, createId(), [{ id: createId(), name: '', visible: true, opacity: 1, group: '', surface }], 0);
   }
 
   get width(): number {
@@ -147,7 +149,7 @@ export class PaintDocument {
 
   /** Bottom to top. */
   get layers(): LayerInfo[] {
-    return this.stack.map(({ id, name, visible, opacity }) => ({ id, name, visible, opacity }));
+    return this.stack.map(({ id, name, visible, opacity, group }) => ({ id, name, visible, opacity, group }));
   }
 
   /** Live layer surfaces (bottom to top). Treat as read-only; they change after any commit. */
@@ -222,6 +224,7 @@ export class PaintDocument {
           name: l.name,
           visible: l.visible,
           opacity: l.opacity,
+          group: l.group ?? '',
           surface: await this.deps.codec.decodePng(l.image),
         })),
       );
@@ -263,7 +266,7 @@ export class PaintDocument {
     const floor = this.floor;
     if (floor.pngs === null) floor.pngs = await Promise.all(floor.layers.map((l) => this.deps.codec.encodePng(l.surface)));
     const pngs = floor.pngs;
-    const layers: FloorLayer[] = floor.layers.map((l, i) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, image: pngs[i]! }));
+    const layers: FloorLayer[] = floor.layers.map((l, i) => ({ id: l.id, name: l.name, visible: l.visible, opacity: l.opacity, ...(l.group ? { group: l.group } : {}), image: pngs[i]! }));
     const history = [...this.history.list()];
     const bottom = floor.layers[0]!.surface;
     return {
@@ -341,7 +344,7 @@ export class PaintDocument {
       if (isCanvasOp(op)) {
         if (op.kind === 'new-document') {
           const surface = this.deps.rasterizer.renderCanvasOp(layers[0]!.surface, op, this.env);
-          return [{ id: entry.id, name: '', visible: true, opacity: 1, surface }];
+          return [{ id: entry.id, name: '', visible: true, opacity: 1, group: '', surface }];
         }
         return layers.map((l, i) => ({ ...l, surface: this.deps.rasterizer.renderCanvasOp(l.surface, op, this.env, i === 0) }));
       }
@@ -363,7 +366,7 @@ export class PaintDocument {
         if (layers.length >= MAX_LAYERS || exists(op.layer)) return layers;
         const next = [...layers];
         const surface = this.deps.surfaces.create(this.width, this.height);
-        next.splice(clamp(op.index, layers.length), 0, { id: op.layer, name: op.name, visible: true, opacity: 1, surface });
+        next.splice(clamp(op.index, layers.length), 0, { id: op.layer, name: op.name, visible: true, opacity: 1, group: op.group ?? '', surface });
         return next;
       }
       case 'delete-layer': {
@@ -395,6 +398,7 @@ export class PaintDocument {
         next[i] = {
           ...cur,
           name: op.name ?? cur.name,
+          group: op.group ?? cur.group,
           visible: op.visible ?? cur.visible,
           opacity: op.opacity === undefined ? cur.opacity : Math.max(0, Math.min(1, op.opacity)),
         };

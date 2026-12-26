@@ -1,5 +1,6 @@
 import type {
   Asset,
+  ChatMessage,
   CommittedOp,
   CursorState,
   LinkKind,
@@ -67,6 +68,11 @@ export interface SessionEvents {
   asset: (asset: Asset) => void;
   preview: (author: PeerId, preview: Preview) => void;
   cursor: (author: PeerId, cursor: CursorState) => void;
+  /**
+   * Every chat line in the room, including this client's own (emitted locally right away).
+   * `replay` marks lines from before this guest (re)connected, delivered with the welcome.
+   */
+  chat: (message: ChatMessage, replay: boolean) => void;
   closed: (reason: SessionCloseReason) => void;
 }
 
@@ -82,6 +88,8 @@ export interface Session {
   sendPreview(preview: Preview): void;
   /** Throttled internally to ~30 Hz; latest value wins. */
   sendCursor(cursor: CursorState): void;
+  /** Sends a chat line. Returns the message as emitted locally, or null when it is empty or cannot be sent. */
+  sendChat(text: string): ChatMessage | null;
   /** Host only. */
   kick(peerId: PeerId): void;
   /** Leave (guest) or close (host) the room. Solo: no-op. Emits "closed" with reason "left". */

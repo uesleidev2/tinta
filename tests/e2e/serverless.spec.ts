@@ -57,7 +57,7 @@ test('static build under /tinta/: join by invite link and by code over public MQ
   const code = await createRoom(host.page);
 
   const panel = await openCollab(host.page);
-  await panel.getByRole('button', { name: 'Copy invite link' }).click();
+  await panel.getByRole('button', { name: 'Copy link' }).click();
   const link = await host.page.evaluate(() => navigator.clipboard.readText());
   expect(link).toBe(`${BASE}?room=${code}`);
   await host.page.keyboard.press('Escape');

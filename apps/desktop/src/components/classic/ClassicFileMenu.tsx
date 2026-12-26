@@ -8,10 +8,8 @@ import { pushNotice, setApp, useApp } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import { Flyout } from '../../ui/Flyout.js';
 import * as I from '../../ui/classic-icons.js';
-import { isNative, setWallpaper } from '../../platform/index.js';
-import { ClassicPrintIcon, ClassicWallpaperIcon } from '../../platform/icons.js';
 
-type Pane = 'none' | 'save-as' | 'import' | 'print' | 'wallpaper';
+type Pane = 'none' | 'save-as' | 'import' | 'print';
 
 interface Command {
   id: string;
@@ -54,11 +52,8 @@ export function ClassicFileMenu({ anchor, open, onClose }: { anchor: HTMLElement
     { id: 'save-as', label: t('file.saveAs'), icon: <I.SaveAsLargeIcon />, pane: 'save-as', run: () => actions.save(editor, t, 'png', true) },
     'sep',
     { id: 'import', label: t('file.import'), icon: <I.ImportIcon />, pane: 'import', run: importFile },
-    { id: 'print', label: t('platform.print'), icon: <ClassicPrintIcon />, pane: 'print', run: () => actions.print(editor) },
+    { id: 'print', label: t('platform.print'), icon: <I.ClassicPrintIcon />, pane: 'print', run: () => actions.print(editor) },
     ...(canShare ? [{ id: 'share', label: t('file.share'), icon: <I.ShareIcon />, run: () => actions.share(editor) }] : []),
-    ...(isNative()
-      ? [{ id: 'wallpaper', label: t('platform.wallpaper'), icon: <ClassicWallpaperIcon />, pane: 'wallpaper' as const, run: () => setWallpaper(editor, t, 'fill') }]
-      : []),
     'sep',
     { id: 'props', label: t('file.properties'), icon: <I.PropertiesIcon />, run: () => setApp({ dialog: { type: 'properties' } }) },
     { id: 'settings', label: t('settings'), icon: <I.SettingsIcon />, run: () => setApp({ settingsOpen: true }) },
@@ -135,15 +130,7 @@ export function ClassicFileMenu({ anchor, open, onClose }: { anchor: HTMLElement
         {pane === 'print' && (
           <>
             <div className="cl-file__title">{t('platform.print')}</div>
-            {choice(<ClassicPrintIcon />, t('platform.print'), t('platform.printHint'), () => actions.print(editor))}
-          </>
-        )}
-        {pane === 'wallpaper' && (
-          <>
-            <div className="cl-file__title">{t('platform.wallpaperTitle')}</div>
-            {choice(<ClassicWallpaperIcon />, t('platform.wallpaperFill'), t('platform.wallpaperFillHint'), () => setWallpaper(editor, t, 'fill'))}
-            {choice(<ClassicWallpaperIcon />, t('platform.wallpaperTile'), t('platform.wallpaperTileHint'), () => setWallpaper(editor, t, 'tile'))}
-            {choice(<ClassicWallpaperIcon />, t('platform.wallpaperCenter'), t('platform.wallpaperCenterHint'), () => setWallpaper(editor, t, 'center'))}
+            {choice(<I.ClassicPrintIcon />, t('platform.print'), t('platform.printHint'), () => actions.print(editor))}
           </>
         )}
         {pane === 'import' && (

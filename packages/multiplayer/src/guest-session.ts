@@ -1,11 +1,14 @@
 import {
   PROTOCOL_VERSION,
+  createId,
   createLogger,
   opAsset,
   parseHostMessage,
+  sanitizeChatText,
   sanitizeName,
   type Asset,
   type AssetId,
+  type ChatMessage,
   type CommittedOp,
   type CursorState,
   type HostMessage,
@@ -76,6 +79,8 @@ class GuestSessionImpl implements GuestSession {
   private readonly outbox = new Map<OpId, OpEnvelope>();
   private readonly sharedAssets = new Map<AssetId, Asset>();
   private readonly cursor: Throttle<CursorState>;
+  private readonly chatSeen = new Set<string>();
+  private cursorSeq = 0;
   private readonly signalingOffs: Array<() => void> = [];
   private phase: Phase = 'joining';
   private initial: SyncPayload | null = null;
@@ -176,7 +181,25 @@ class GuestSessionImpl implements GuestSession {
   }
 
   sendCursor(cursor: CursorState): void {
-    if (this.phase !== 'closed') this.cursor.push(cursor);
+    if (this.phase !== 'closed') this.cursor.push({ ...cursor, seq: ++this.cursorSeq, t: Math.round(performance.now()) });
+  }
+
+  sendChat(raw: string): ChatMessage | null {
+    const text = sanitizeChatText(raw);
+    if (!text || !this.canSend()) return null;
+    const id = createId();
+    const self = this.participants.find((p) => p.peerId === this.options.selfId);
+    const message: ChatMessage = { id, author: this.options.selfId, name: self?.name ?? this.name, color: self?.color ?? '#666666', text, at: Date.now() };
+    this.chatSeen.add(id);
+    this.link!.send({ t: 'chat', id, text }, true);
+    this.emit('chat', message, false);
+    return message;
+  }
+
+  private receiveChat(message: ChatMessage, replay: boolean): void {
+    if (this.chatSeen.has(message.id)) return;
+    this.chatSeen.add(message.id);
+    this.emit('chat', message, replay);
   }
 
   kick(): void {
@@ -367,6 +390,9 @@ class GuestSessionImpl implements GuestSession {
       case 'cursor':
         this.emit('cursor', message.author, message.cursor);
         return;
+      case 'chat':
+        this.receiveChat(message.message, false);
+        return;
       case 'participants':
         this.participants = message.participants;
         this.emit('participants', this.getParticipants());
@@ -391,6 +417,7 @@ class GuestSessionImpl implements GuestSession {
     this.resyncing = false;
     this.participants = welcome.participants;
     this.applySync(welcome.sync);
+    for (const message of welcome.chat ?? []) this.receiveChat(message, true);
     this.state.link = link.kind;
     this.state.status = 'connected';
     this.clearDeadline();

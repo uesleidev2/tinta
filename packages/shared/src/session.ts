@@ -44,4 +44,18 @@ export interface CursorState {
   y: number;
   /** false when the pointer left the canvas. */
   visible: boolean;
+  /** Per-sender counter stamped by the session, so receivers drop updates the unordered channel delivered late. */
+  seq?: number;
+  /** Sender's clock (ms) when the position was sampled, so receivers replay movement with its original timing. */
+  t?: number;
+}
+
+/** A room chat line. The host stamps author, name, color and time; `id` is chosen by the sender. */
+export interface ChatMessage {
+  id: string;
+  author: PeerId;
+  name: string;
+  color: Color;
+  text: string;
+  at: number;
 }

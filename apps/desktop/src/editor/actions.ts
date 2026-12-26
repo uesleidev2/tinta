@@ -5,8 +5,6 @@ import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor } from '../state/sto
 import type { Editor } from './editor.js';
 import { encodeBmp, encodeGif, encodeTiff } from './encoders.js';
 import { addRecent, ensurePermission, readRecent, removeRecent, type RecentFile } from './recent.js';
-import { noteOpened, openNative, pickImage, saveNative } from '../platform/files.js';
-import { isNative } from '../platform/native.js';
 
 const log = createLogger('actions');
 
@@ -61,7 +59,6 @@ function isAbort(error: unknown): boolean {
 }
 
 export function pickFile(accept: string): Promise<File | null> {
-  if (isNative()) return pickImage();
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -109,7 +106,6 @@ function download(blob: Blob, name: string): void {
  * new picture asks where to save. Without the File System Access API it downloads.
  */
 export async function save(editor: Editor, t: Translate, format?: ExportFormat, forceNew = false): Promise<void> {
-  if (isNative()) return void (await saveNative(editor, t, format, forceNew));
   if (!getApp().fileName) saveHandle = null;
   const chosen = format ?? formatForName(getApp().fileName ?? '') ?? 'png';
   const blob = await exportBlob(editor, chosen);
@@ -198,7 +194,6 @@ export async function openImage(editor: Editor, t: Translate, file: File): Promi
     editor.submit({ kind: 'image', asset: asset.id, rect: { x: 0, y: 0, width: bitmap.width, height: bitmap.height }, rotation: 0, flipX: false, flipY: false, transparentColor: null });
     setApp({ fileName: file.name, fileInfo: { size: file.size, saved: file.lastModified } });
     saveHandle = null;
-    noteOpened(editor, file);
     return true;
   } finally {
     bitmap.close();
@@ -207,7 +202,6 @@ export async function openImage(editor: Editor, t: Translate, file: File): Promi
 
 /** File > Open: picks an image (keeping its handle so Save writes it back and Recent can reopen it). */
 export async function openFile(editor: Editor, t: Translate): Promise<void> {
-  if (isNative()) return openNative(editor, t);
   const picker = (window as FilePickerWindow).showOpenFilePicker;
   if (!picker) {
     const file = await pickFile('image/*');
@@ -238,7 +232,7 @@ export async function openRecent(editor: Editor, t: Translate, entry: RecentFile
   }
   if (!(await openImage(editor, t, file))) return;
   saveHandle = entry.handle && formatForName(file.name) ? entry.handle : null;
-  void addRecent({ name: entry.name, ...(entry.handle ? { handle: entry.handle } : {}), ...(entry.path ? { path: entry.path } : {}) });
+  void addRecent({ name: entry.name, ...(entry.handle ? { handle: entry.handle } : {}) });
 }
 
 /** Paste/import: place the image as a floating selection at the top-left of the visible canvas. */

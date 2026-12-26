@@ -2,11 +2,31 @@ import { useRef } from 'react';
 import { useT } from '../../i18n/runtime.js';
 import { setApp, useApp } from '../../state/store.js';
 import { Flyout } from '../../ui/Flyout.js';
-import { PeopleIcon } from '../../ui/icons.js';
+import { ChatIcon, PeopleIcon } from '../../ui/icons.js';
 import { Avatar } from './Avatar.js';
 import { CollabPanel } from './CollabPanel.js';
 
 const MAX_AVATARS = 4;
+
+function ChatButton() {
+  const t = useT();
+  const open = useApp((s) => s.chatOpen);
+  const unread = useApp((s) => s.chatUnread);
+  const label = unread > 0 ? `${t('chat.open')} (${t('chat.unread', { count: unread })})` : t('chat.open');
+  return (
+    <button
+      type="button"
+      className={'chat-button' + (open ? ' is-open' : '')}
+      aria-label={label}
+      aria-pressed={open}
+      data-tooltip={label}
+      onClick={() => setApp(open ? { chatOpen: false } : { chatOpen: true, chatUnread: 0, collabOpen: false })}
+    >
+      <ChatIcon />
+      {unread > 0 && <span className="chat-button__badge">{unread > 99 ? '99+' : unread}</span>}
+    </button>
+  );
+}
 
 export function CollabButton() {
   const t = useT();
@@ -20,6 +40,7 @@ export function CollabButton() {
 
   return (
     <>
+      {shared && <ChatButton />}
       <button
         ref={ref}
         type="button"
