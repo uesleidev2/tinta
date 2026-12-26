@@ -13,6 +13,23 @@ interface ActiveStroke {
   id: string;
   op: StrokeOp;
   sent: number;
+  /** Shift was held on press: a straight line from the start, snapped to 45° steps (Paint's Shift+pencil). */
+  straight: boolean;
+  /** Button that started the stroke (1 left, 2 right in `buttons` terms). */
+  buttonMask: number;
+}
+
+/** Snaps (x, y) so the segment from (x0, y0) is horizontal, vertical or diagonal. */
+function snap45(x0: number, y0: number, x: number, y: number): [number, number] {
+  const dx = x - x0;
+  const dy = y - y0;
+  const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+  const length = Math.hypot(dx, dy);
+  const ux = Math.round(Math.cos(angle) * 1e6) / 1e6;
+  const uy = Math.round(Math.sin(angle) * 1e6) / 1e6;
+  const diagonal = ux !== 0 && uy !== 0;
+  const reach = diagonal ? Math.max(Math.abs(dx), Math.abs(dy)) : length;
+  return [round(x0 + (diagonal ? Math.sign(ux) * reach : ux * reach)), round(y0 + (diagonal ? Math.sign(uy) * reach : uy * reach))];
 }
 
 /** Pencil, brushes and eraser: record pointer samples into a StrokeOp, stream previews, commit on release. */
@@ -45,9 +62,9 @@ export class FreehandTool implements Tool {
       seed: randomSeed(),
       points: [round(p.x), round(p.y)],
     };
-    this.stroke = { id: createId(), op, sent: 0 };
+    this.stroke = { id: createId(), op, sent: 0, straight: p.shift, buttonMask: p.button === 2 ? 2 : 1 };
     const doc = this.editor.doc;
-    if (IncrementalStroke.supports(op, doc.width, doc.height)) {
+    if (!p.shift && IncrementalStroke.supports(op, doc.width, doc.height)) {
       const preview = new IncrementalStroke(op, doc.width, doc.height, doc.renderEnv);
       this.editor.overlay.setLocal((ctx) => preview.draw(ctx));
     } else {
@@ -59,7 +76,21 @@ export class FreehandTool implements Tool {
   move(p: ToolPointer): void {
     const stroke = this.stroke;
     if (!stroke) return;
+    if ((p.buttons & 3) === 3 || (p.buttons & stroke.buttonMask) === 0 && p.buttons !== 0) {
+      // Pressing the other mouse button mid-stroke cancels it, as in Paint.
+      this.cancel();
+      return;
+    }
     const pts = stroke.op.points;
+    if (stroke.straight) {
+      const [x, y] = snap45(pts[0]!, pts[1]!, p.x, p.y);
+      pts.length = 2;
+      pts.push(x, y);
+      stroke.sent = 0;
+      this.editor.overlay.invalidate();
+      this.schedulePreview();
+      return;
+    }
     const samples = p.coalesced.length > 0 ? p.coalesced : [p.x, p.y];
     const minStep = this.id === 'pencil' ? 0.5 : 0.75;
     for (let i = 0; i < samples.length; i += 2) {
@@ -85,6 +116,10 @@ export class FreehandTool implements Tool {
 
   finish(): void {
     if (this.stroke) this.up();
+  }
+
+  key(e: KeyboardEvent): boolean {
+    return e.key === 'Escape' && this.cancel();
   }
 
   cancel(): boolean {

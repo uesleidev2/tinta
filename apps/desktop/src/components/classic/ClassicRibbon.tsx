@@ -5,13 +5,12 @@ import { toggleFullscreen, zoomBy } from '../../editor/shortcuts.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
 import { useT } from '../../i18n/runtime.js';
 import { CUSTOM_COLOR_SLOTS, PALETTE } from '../../state/palette.js';
-import { getApp, pushNotice, setApp, sizeKeyFor, useApp, type ColorSlot, type TextSettings, type ToolId } from '../../state/store.js';
+import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor, useApp, type ColorSlot, type TextSettings, type ToolId } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import type { MenuEntry } from '../../ui/Menu.js';
 import { BRUSH_ICON, ShapeIcon } from '../../ui/icons.js';
 import * as I from '../../ui/classic-icons.js';
 import { CollabButton } from '../collab/CollabButton.js';
-import { SIZE_RANGE } from '../SideSliders.js';
 import { SIZE_PRESETS } from '../ribbon/SizeButton.js';
 import { BigButton, BigDropdown, BigSplit, CGroup, CheckRow, SmallButton, SmallDropdown } from './parts.js';
 import { ClassicFileMenu } from './ClassicFileMenu.js';
@@ -77,8 +76,11 @@ function ImageGroup() {
           { type: 'item', id: 'free', label: t('select.freeform'), icon: <I.FreeformSelectIcon />, checked: mode === 'free-form' ? true : undefined, onSelect: () => (setApp({ selectionMode: 'free-form' }), select()) },
           { type: 'separator' },
           { type: 'item', id: 'all', label: t('select.all'), icon: <I.SelectAllIcon />, shortcut: 'Ctrl+A', onSelect: () => actions.selectAll(editor) },
+          { type: 'item', id: 'invert', label: t('select.invert'), disabled: !hasSelection || tool !== 'select', onSelect: () => actions.invertSelection(editor) },
           { type: 'item', id: 'delete', label: t('select.delete'), icon: <I.DeleteIcon />, shortcut: 'Del', disabled: !hasSelection, onSelect: () => actions.deleteSelection(editor) },
           { type: 'item', id: 'transparent', label: t('select.transparent'), icon: <I.TransparentSelectionIcon />, checked: transparent, onSelect: () => setApp({ transparentSelection: !getApp().transparentSelection }) },
+          { type: 'separator' },
+          { type: 'item', id: 'invert-color', label: t('select.invertColor'), shortcut: 'Ctrl+Shift+I', onSelect: () => void actions.invertColors(editor).catch(report) },
         ]}
       />
       <div className="cl-stack">

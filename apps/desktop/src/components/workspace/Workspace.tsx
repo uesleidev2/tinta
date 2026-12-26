@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { getApp, setApp, useApp } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
@@ -10,6 +10,19 @@ import { CanvasHandles } from './CanvasHandles.js';
 import { CursorLayer } from './CursorLayer.js';
 import { RemoteRegions, SelectionLayer, ShapeHandles } from './Overlays.js';
 import { TextEditor } from './TextEditor.js';
+import { CanvasContextMenu } from './CanvasContextMenu.js';
+
+interface Pan {
+  pointerId: number;
+  x: number;
+  y: number;
+  left: number;
+  top: number;
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+}
 
 const PAD_X = 48;
 const PAD_LEFT_SLIDERS = 140;
@@ -29,6 +42,62 @@ export function Workspace() {
   const tool = useApp((s) => s.tool);
   const showGrid = useApp((s) => s.showGrid);
   const classic = useApp((s) => s.uiStyle) === 'classic';
+  const pan = useRef<Pan | null>(null);
+  const [panning, setPanning] = useState<'ready' | 'active' | null>(null);
+  const spaceHeld = useRef(false);
+  const rightDown = useRef<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+
+  // Space + drag pans like the hand tool in most editors; middle-button drag always pans.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat || isTyping(e.target) || getApp().dialog || editor.isPointerActive) return;
+      e.preventDefault();
+      spaceHeld.current = true;
+      setPanning((p) => p ?? 'ready');
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      spaceHeld.current = false;
+      if (!pan.current) setPanning(null);
+    };
+    const blur = () => {
+      spaceHeld.current = false;
+      if (!pan.current) setPanning(null);
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', blur);
+    };
+  }, [editor]);
+
+  const startPan = (e: React.PointerEvent<HTMLDivElement>) => {
+    const el = scroller.current;
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    el.setPointerCapture(e.pointerId);
+    pan.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+    setPanning('active');
+  };
+  const movePan = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pan.current;
+    const el = scroller.current;
+    if (!p || !el || p.pointerId !== e.pointerId) return false;
+    el.scrollLeft = p.left - (e.clientX - p.x);
+    el.scrollTop = p.top - (e.clientY - p.y);
+    return true;
+  };
+  const endPan = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pan.current || pan.current.pointerId !== e.pointerId) return false;
+    pan.current = null;
+    setPanning(spaceHeld.current ? 'ready' : null);
+    return true;
+  };
 
   useEffect(() => {
     if (!scroller.current || !base.current || !overlay.current) return;
@@ -85,6 +154,7 @@ export function Workspace() {
       x: p.x,
       y: p.y,
       button: native.button,
+      buttons: native.buttons,
       shift: native.shiftKey,
       ctrl: native.ctrlKey || native.metaKey,
       alt: native.altKey,
@@ -132,8 +202,31 @@ export function Workspace() {
       <div
         ref={scroller}
         className="workspace"
+        data-panning={panning ?? undefined}
+        onPointerDownCapture={(e) => {
+          if (e.button === 1 || (e.button === 0 && spaceHeld.current)) startPan(e);
+          else if (e.button === 2) rightDown.current = { x: e.clientX, y: e.clientY };
+        }}
+        onPointerMoveCapture={(e) => {
+          if (movePan(e)) e.stopPropagation();
+        }}
+        onPointerUpCapture={(e) => {
+          if (endPan(e)) e.stopPropagation();
+        }}
+        onPointerCancelCapture={(e) => {
+          if (endPan(e)) e.stopPropagation();
+        }}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault();
+        }}
         onPointerDown={onWorkspacePointerDown}
-        onContextMenu={(e) => e.preventDefault()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const start = rightDown.current;
+          rightDown.current = null;
+          const still = !start || Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4;
+          if (still && getApp().tool === 'select' && frame.current?.contains(e.target as Node)) setMenuAt({ x: e.clientX, y: e.clientY });
+        }}
         onPointerLeave={() => {
           setApp({ pointer: null });
           editor.session.sendCursor({ x: 0, y: 0, visible: false });
@@ -164,6 +257,7 @@ export function Workspace() {
         </div>
       </div>
       {!classic && <SideSliders />}
+      <CanvasContextMenu at={menuAt} onClose={() => setMenuAt(null)} />
       <Notices />
     </div>
   );

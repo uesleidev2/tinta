@@ -1,14 +1,8 @@
 import { useRef, useState } from 'react';
 import { useT } from '../i18n/runtime.js';
-import { getApp, setApp, sizeKeyFor, useApp, type ToolId } from '../state/store.js';
+import { getApp, setApp, SIZE_RANGE, sizeKeyFor, useApp, type ToolId } from '../state/store.js';
 import { OpacityIcon, SizeLinesIcon } from '../ui/icons.js';
 
-export const SIZE_RANGE: Record<'pencil' | 'brush' | 'eraser' | 'shape', [number, number]> = {
-  pencil: [1, 10],
-  brush: [1, 100],
-  eraser: [1, 100],
-  shape: [1, 50],
-};
 
 const SHOWN: readonly ToolId[] = ['pencil', 'brush', 'eraser', 'shape'];
 

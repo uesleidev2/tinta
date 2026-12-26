@@ -6,6 +6,8 @@ export interface ToolPointer {
   y: number;
   /** 0 = primary (left), 2 = secondary (right). */
   button: number;
+  /** Pressed buttons bitmask (1 left, 2 right, 4 middle). */
+  buttons: number;
   shift: boolean;
   ctrl: boolean;
   alt: boolean;

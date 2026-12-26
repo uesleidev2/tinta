@@ -49,6 +49,7 @@ export const en = {
   'select.rectangle': 'Rectangle',
   'select.freeform': 'Free-form',
   'select.all': 'Select all',
+  'select.invertColor': 'Invert color',
   'select.invert': 'Invert selection',
   'select.delete': 'Delete',
   'select.transparent': 'Transparent selection',

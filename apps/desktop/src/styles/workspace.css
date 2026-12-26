@@ -381,3 +381,20 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+.workspace[data-panning='ready'],
+.workspace[data-panning='ready'] * {
+  cursor: grab !important;
+}
+
+.workspace[data-panning='active'],
+.workspace[data-panning='active'] * {
+  cursor: grabbing !important;
+}
+
+.context-anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}

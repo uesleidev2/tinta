@@ -65,6 +65,8 @@ export function installShortcuts(editor: Editor): () => void {
         if (file) await actions.openImage(editor, tr, file);
       });
       if (key === 's') return run(() => actions.save(editor, tr, 'png', e.shiftKey));
+      if (key === 'p') return run(() => actions.print(editor));
+      if (key === 'i' && e.shiftKey) return run(() => actions.invertColors(editor));
       if (key === 'e') return run(() => setApp({ dialog: { type: 'properties' } }));
       if (key === 'w') return run(() => setApp({ dialog: { type: 'resize' } }));
       if (key === 'a') return run(() => actions.selectAll(editor));
@@ -72,6 +74,9 @@ export function installShortcuts(editor: Editor): () => void {
       if (key === 'x' && e.shiftKey) return run(() => actions.crop(editor));
       if (key === 'x') return run(() => actions.cut(editor));
       if (key === 'g') return run(() => setApp({ showGrid: !state.showGrid }));
+      // Paint: Ctrl + numpad plus/minus changes the line width; the main-row keys and Page Up/Down zoom.
+      if (e.code === 'NumpadAdd') return run(() => actions.stepSize(1));
+      if (e.code === 'NumpadSubtract') return run(() => actions.stepSize(-1));
       if (key === '=' || key === '+' || key === 'pageup') return run(() => zoomBy(editor, 1));
       if (key === '-' || key === 'pagedown') return run(() => zoomBy(editor, -1));
       return;
@@ -80,6 +85,11 @@ export function installShortcuts(editor: Editor): () => void {
     if (e.key === 'F11') {
       e.preventDefault();
       toggleFullscreen();
+      return;
+    }
+    if (e.key === 'F12') {
+      e.preventDefault();
+      void actions.save(editor, tr, 'png', true).catch(fail);
       return;
     }
     if (editor.tool.key?.(e)) {

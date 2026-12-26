@@ -176,6 +176,14 @@ export function dismissNotice(id: number): void {
   setApp((s) => ({ notices: s.notices.filter((n) => n.id !== id) }));
 }
 
+/** Size limits per tool family, in document pixels. */
+export const SIZE_RANGE: Record<keyof AppState['sizes'], [number, number]> = {
+  pencil: [1, 10],
+  brush: [1, 100],
+  eraser: [1, 100],
+  shape: [1, 50],
+};
+
 /** The size slider edits the size of whichever tool family is active. */
 export function sizeKeyFor(tool: ToolId): keyof AppState['sizes'] {
   if (tool === 'pencil') return 'pencil';

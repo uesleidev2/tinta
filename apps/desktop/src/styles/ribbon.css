@@ -173,14 +173,14 @@
   grid-template-columns: repeat(7, 28px);
   grid-auto-rows: 28px;
   align-content: start;
-  width: 218px;
+  width: 226px;
   height: 100px;
-  padding: 6px 7px;
+  padding: 6px 2px 6px 7px;
   margin-top: -6px;
   border: 1px solid var(--divider);
   border-radius: var(--radius-control);
   background: var(--control-fill);
-  overflow-y: auto;
+  overflow: hidden auto;
   scrollbar-width: thin;
 }
 

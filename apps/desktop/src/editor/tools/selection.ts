@@ -58,6 +58,25 @@ function polygonPath(ctx: Context2D, points: number[], dx = 0, dy = 0): void {
   ctx.closePath();
 }
 
+function rectPolygon(r: Rect): number[] {
+  return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
+}
+
+function signedArea(points: number[]): number {
+  let area = 0;
+  for (let i = 0; i < points.length; i += 2) {
+    const j = (i + 2) % points.length;
+    area += points[i]! * points[j + 1]! - points[j]! * points[i + 1]!;
+  }
+  return area / 2;
+}
+
+function reversePolygon(points: number[]): number[] {
+  const out: number[] = [];
+  for (let i = points.length - 2; i >= 0; i -= 2) out.push(points[i]!, points[i + 1]!);
+  return out;
+}
+
 function withoutColor(bitmap: Surface, color: string): Surface {
   const out = browserSurfaces.copy(bitmap);
   const ctx = getContext(out);
@@ -103,6 +122,7 @@ export class SelectTool implements Tool {
 
   down(p: ToolPointer): void {
     if (p.button !== 0 && p.button !== 2) return;
+    if (p.button === 2 && this.rect && rectContains(this.rect, p.x, p.y)) return;
     if (this.rect) {
       const handle = this.hitHandle(p.x, p.y);
       if (handle) {
@@ -249,6 +269,57 @@ export class SelectTool implements Tool {
     this.setRect({ x: 0, y: 0, width: doc.width, height: doc.height }, null);
   }
 
+  /**
+   * Selects everything except the current selection: one polygon tracing the canvas edge and then the old
+   * outline in the opposite direction, so it reads as a hole under both even-odd and nonzero filling.
+   */
+  invertSelection(): void {
+    if (!this.rect) return;
+    const doc = this.editor.doc;
+    const inner = this.mask ?? rectPolygon(roundRect(this.rect));
+    this.finish();
+    const outer = [0, 0, doc.width, 0, doc.width, doc.height, 0, doc.height];
+    const hole = signedArea(inner) > 0 ? reversePolygon(inner) : inner;
+    this.selectionId = createId();
+    this.setRect({ x: 0, y: 0, width: doc.width, height: doc.height }, [...outer, 0, 0, ...hole, hole[0]!, hole[1]!]);
+  }
+
+  /** Inverts the colors of the selection, or of the whole picture when nothing is selected (Ctrl+Shift+I). */
+  async invertColors(): Promise<void> {
+    const doc = this.editor.doc;
+    const hadSelection = this.rect !== null;
+    const rect = this.rect ? roundRect(this.floating ? this.floating.target : this.rect) : { x: 0, y: 0, width: doc.width, height: doc.height };
+    const mask = this.floating ? null : this.mask;
+    this.finish();
+    const area = clampRectTo(rect, doc.width, doc.height);
+    if (!area || area.width < 1 || area.height < 1) return;
+    const out = browserSurfaces.create(area.width, area.height);
+    const ctx = getContext(out);
+    if (mask) {
+      polygonPath(ctx, mask, -area.x, -area.y);
+      ctx.clip('evenodd');
+    }
+    ctx.drawImage(doc.surface, -area.x, -area.y);
+    const image = ctx.getImageData(0, 0, area.width, area.height);
+    const d = image.data;
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = 255 - d[i]!;
+      d[i + 1] = 255 - d[i + 1]!;
+      d[i + 2] = 255 - d[i + 2]!;
+    }
+    ctx.putImageData(image, 0, 0);
+    const asset: Asset = { id: createId(), mime: 'image/png', width: area.width, height: area.height, data: await blobToBase64(await surfaceToBlob(out, 'image/png')) };
+    const drawer = (c: Context2D) => c.drawImage(out, area.x, area.y);
+    const id = createId();
+    this.editor.overlay.addPending(id, drawer);
+    await this.editor.shareAsset(asset);
+    this.editor.submit({ kind: 'image', asset: asset.id, rect: area, rotation: 0, flipX: false, flipY: false, transparentColor: null }, { id, pending: drawer });
+    if (hadSelection) {
+      this.selectionId = createId();
+      this.setRect(area, mask);
+    }
+  }
+
   deleteSelection(): void {
     if (!this.rect) return;
     const secondary = getApp().secondary;
@@ -304,7 +375,7 @@ export class SelectTool implements Tool {
     } else {
       if (this.mask) {
         polygonPath(ctx, this.mask, -rect.x, -rect.y);
-        ctx.clip();
+        ctx.clip('evenodd');
       }
       ctx.drawImage(this.editor.doc.surface, -rect.x, -rect.y);
     }
@@ -350,7 +421,7 @@ export class SelectTool implements Tool {
     const ctx = getContext(bitmap);
     if (this.mask) {
       polygonPath(ctx, this.mask, -source.x, -source.y);
-      ctx.clip();
+      ctx.clip('evenodd');
     }
     ctx.drawImage(this.editor.doc.surface, -source.x, -source.y);
     this.floating = { source, mask: this.mask, target: { ...source }, rotation: 0, flipX: false, flipY: false, bitmap, asset: null, duplicate };
@@ -375,7 +446,7 @@ export class SelectTool implements Tool {
         ctx.fillStyle = vacateColor;
         if (snapshot.mask) {
           polygonPath(ctx, snapshot.mask);
-          ctx.fill();
+          ctx.fill('evenodd');
         } else {
           ctx.fillRect(snapshot.source.x, snapshot.source.y, snapshot.source.width, snapshot.source.height);
         }

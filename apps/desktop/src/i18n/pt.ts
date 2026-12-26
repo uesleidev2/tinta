@@ -51,6 +51,7 @@ export const pt: Strings = {
   'select.rectangle': 'Retangular',
   'select.freeform': 'Forma livre',
   'select.all': 'Selecionar tudo',
+  'select.invertColor': 'Inverter cor',
   'select.invert': 'Inverter seleção',
   'select.delete': 'Excluir',
   'select.transparent': 'Seleção transparente',

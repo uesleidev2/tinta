@@ -82,6 +82,7 @@ export function Ribbon() {
               },
               { type: 'separator' },
               { type: 'item', id: 'all', label: t('select.all'), icon: <SelectAllIcon />, shortcut: 'Ctrl+A', onSelect: () => actions.selectAll(editor) },
+              { type: 'item', id: 'invert', label: t('select.invert'), disabled: !hasSelection || tool !== 'select', onSelect: () => actions.invertSelection(editor) },
               { type: 'item', id: 'delete', label: t('select.delete'), icon: <DeleteIcon />, shortcut: 'Del', disabled: !hasSelection, onSelect: () => actions.deleteSelection(editor) },
               { type: 'separator' },
               {
@@ -92,6 +93,8 @@ export function Ribbon() {
                 checked: transparent,
                 onSelect: () => setApp({ transparentSelection: !getApp().transparentSelection }),
               },
+              { type: 'separator' },
+              { type: 'item', id: 'invert-color', label: t('select.invertColor'), shortcut: 'Ctrl+Shift+I', onSelect: () => void actions.invertColors(editor) },
             ]}
           />
         </RibbonGroup>

@@ -1,7 +1,7 @@
 import { blobToBase64, surfaceToBlob } from '@tinta/drawing-engine';
 import { createId, createLogger, MAX_CANVAS_AREA, MAX_CANVAS_DIMENSION, type Asset, type AssetMime } from '@tinta/shared';
 import type { Translate } from '../i18n/index.js';
-import { getApp, pushNotice, setApp } from '../state/store.js';
+import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor } from '../state/store.js';
 import type { Editor } from './editor.js';
 
 const log = createLogger('actions');
@@ -258,6 +258,52 @@ export function flip(editor: Editor, horizontal: boolean): void {
     return;
   }
   editor.transformCanvas(horizontal ? 'flip-horizontal' : 'flip-vertical');
+}
+
+export function invertSelection(editor: Editor): void {
+  if (getApp().tool === 'select') editor.tools.select.invertSelection();
+}
+
+/** Inverts the colors of the selection, or of the whole picture without one. */
+export function invertColors(editor: Editor): Promise<void> {
+  if (getApp().tool !== 'select') editor.setTool('select');
+  return editor.tools.select.invertColors();
+}
+
+/** Ctrl+Numpad +/-: one pixel thicker or thinner, within the tool's size range. */
+export function stepSize(direction: 1 | -1): void {
+  const state = getApp();
+  const key = sizeKeyFor(state.tool);
+  const [min, max] = SIZE_RANGE[key];
+  const next = Math.min(max, Math.max(min, state.sizes[key] + direction));
+  setApp({ sizes: { ...state.sizes, [key]: next } });
+}
+
+/** Prints just the picture, scaled to fit the page. */
+export async function print(editor: Editor): Promise<void> {
+  editor.finishTool();
+  const blob = await surfaceToBlob(editor.doc.surface, 'image/png');
+  const url = URL.createObjectURL(blob);
+  const frame = document.createElement('iframe');
+  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
+  document.body.append(frame);
+  const doc = frame.contentDocument!;
+  doc.open();
+  doc.write(`<!doctype html><title>${fileStem()}</title><style>@page{margin:12mm}html,body{margin:0;height:100%}img{display:block;max-width:100%;max-height:100vh;margin:auto;object-fit:contain}</style><img>`);
+  doc.close();
+  const img = doc.querySelector('img')!;
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve();
+    img.onerror = () => reject(new Error('print image failed to load'));
+    img.src = url;
+  });
+  const cleanup = () => {
+    URL.revokeObjectURL(url);
+    frame.remove();
+  };
+  frame.contentWindow!.addEventListener('afterprint', cleanup, { once: true });
+  frame.contentWindow!.print();
+  setTimeout(cleanup, 60_000);
 }
 
 export function deleteSelection(editor: Editor): void {
