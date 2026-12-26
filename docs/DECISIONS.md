@@ -1,0 +1,38 @@
+# Decisions
+
+Short records of choices that shape the code. Newest last.
+
+### D1. npm workspaces, source-exported packages
+pnpm is not installed on the dev machine; npm workspaces need nothing extra. Internal packages export TypeScript
+source (`exports: ./src/index.ts`); Vite and tsx compile them, the server is bundled with esbuild for production.
+
+### D2. Host-authoritative op log over CRDT
+Paint is raster: fill and selection results depend on the pixels underneath, so ops are not commutative.
+A single total order (host `seq`) plus deterministic rasterizers is simpler and exact. CRDTs would add weight
+without solving pixel-order dependence.
+
+### D3. Per-author selective undo with replay
+Undo affects only your own ops, like most multiplayer editors. Implemented as undo/redo ops in the shared timeline,
+so every peer reaches the same result. Rebuilds replay from checkpoints; history is capped (300 ops) and older
+work is baked into a floor bitmap.
+
+### D4. Star topology over full mesh
+Host already owns ordering; a star means N-1 connections instead of N(N-1)/2, and guests behind strict NATs
+only need to reach one peer. Fine for the 2-8 participant target.
+
+### D5. Server relay as the last connectivity fallback
+TURN may not be configured on self-hosted setups. Relaying peer frames through the signaling socket guarantees a
+working session at the cost of server bandwidth; the UI labels such links.
+
+### D6. Client-generated peer ids
+Clients send their own `peerId` when creating or joining. A solo user who opens a room keeps authoring under the
+same id, so their earlier ops stay undoable. The server rejects duplicates within a room.
+
+### D7. No Electron/Tauri, no layers in v1
+Browser-accessible first, per product brief. Layers would complicate selective undo and sync; deferred.
+
+### D8. Hand-written SVG icons, no icon library
+Fluent-style icons drawn on a 20px grid to match Paint closely without pulling a large icon package.
+
+### D9. Hand-written validators instead of a schema library
+The protocol surface is small and fixed; validators live next to the types in `packages/shared`.
