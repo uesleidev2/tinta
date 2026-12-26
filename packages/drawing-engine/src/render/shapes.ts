@@ -96,8 +96,9 @@ function ellipsePolyline(cx: number, cy: number, rx: number, ry: number, segment
   return out;
 }
 
+/** Polyline segment count for curved outlines; a multiple of 4 so the axis extremes are vertices. */
 function segmentsFor(rect: Rect): number {
-  return Math.min(360, Math.max(32, Math.round((rect.width + rect.height) / 2)));
+  return Math.ceil(Math.min(360, Math.max(32, (rect.width + rect.height) / 2)) / 4) * 4;
 }
 
 /**
