@@ -1279,10 +1279,6 @@
   color: var(--cl-text);
 }
 
-.app[data-ui='classic'] .workspace-wrap[data-layers='on'] .chat-window {
-  right: 140px;
-}
-
 .app[data-ui='classic'] .chat-window__title {
   height: 26px;
   padding-left: 8px;

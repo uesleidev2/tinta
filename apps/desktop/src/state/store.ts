@@ -77,6 +77,8 @@ export interface AppState {
   /** The layer this person draws on (local, not shared). */
   activeLayer: string;
   layersOpen: boolean;
+  /** Width of the layers panel in px (dragged by its left edge, remembered per browser). */
+  layersWidth: number;
   /** Bumped on every committed pixel change (layer thumbnails). */
   pixelsVersion: number;
   /** Remove background in progress (0..1), or null. */
@@ -121,6 +123,22 @@ export interface AppState {
 }
 
 const prefs = loadPrefs();
+
+export const LAYERS_WIDTH_RANGE = [120, 420] as const;
+export const LAYERS_WIDTH_KEY = 'tinta.layers.width.v1';
+
+function loadLayersWidth(): number {
+  try {
+    const value = Number(localStorage.getItem(LAYERS_WIDTH_KEY));
+    if (Number.isFinite(value) && value > 0) return Math.min(LAYERS_WIDTH_RANGE[1], Math.max(LAYERS_WIDTH_RANGE[0], value));
+  } catch {
+    /* ignore */
+  }
+  return 132;
+}
+
+/** Room the workspace keeps free at its right edge for the layers panel. */
+export const layersRoom = (width: number) => width + 18;
 
 /** Whether the user (or a past run) already chose a look; otherwise App detects Windows 10. */
 export const uiStyleChosen = prefs.uiStyle !== undefined;
@@ -170,6 +188,7 @@ export const useApp = create<AppState>()(
     layers: [],
     activeLayer: '',
     layersOpen: false,
+    layersWidth: loadLayersWidth(),
     pixelsVersion: 0,
     backgroundTask: null,
 

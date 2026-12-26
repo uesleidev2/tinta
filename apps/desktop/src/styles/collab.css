@@ -186,8 +186,8 @@
 }
 
 .workspace-wrap[data-layers='on'] .chat-window {
-  right: 160px;
-  max-width: calc(100% - 176px);
+  right: calc(var(--layers-room, 150px) + 10px);
+  max-width: calc(100% - var(--layers-room, 150px) - 26px);
 }
 
 .chat-window__resize {

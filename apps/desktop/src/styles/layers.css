@@ -15,6 +15,35 @@
   box-shadow: var(--flyout-shadow);
 }
 
+.layers-panel__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  z-index: 2;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.layers-panel__resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 2px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 1px;
+  background: var(--text-disabled);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.layers-panel:hover .layers-panel__resize::after,
+.layers-panel__resize:active::after {
+  opacity: 1;
+}
+
 .layers-panel__add {
   display: flex;
   align-items: center;

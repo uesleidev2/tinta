@@ -3,7 +3,7 @@ import { MAX_LAYER_NAME } from '@tinta/shared';
 import type { LayerInfo } from '@tinta/drawing-engine';
 import * as layers from '../../editor/layers.js';
 import { useT } from '../../i18n/runtime.js';
-import { getApp, setApp, useApp } from '../../state/store.js';
+import { getApp, LAYERS_WIDTH_KEY, LAYERS_WIDTH_RANGE, setApp, useApp } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import { Flyout } from '../../ui/Flyout.js';
 import { Menu } from '../../ui/Menu.js';
@@ -22,8 +22,8 @@ import {
   OpacityIcon,
 } from '../../ui/icons.js';
 
-const THUMB_W = 96;
-const THUMB_H = 72;
+/** Horizontal room around a thumbnail inside the panel (list padding, item padding and border). */
+const THUMB_INSET = 36;
 /** Layer thumbnails redraw at most this often, and only for layers whose pixels changed. */
 const THUMB_INTERVAL_MS = 250;
 
@@ -72,7 +72,8 @@ function Thumbnail({ id }: { id: string }) {
   const editor = useEditor();
   const ref = useRef<HTMLCanvasElement>(null);
   const size = useApp((s) => s.canvasSize);
-  const scale = Math.min(THUMB_W / Math.max(1, size.width), THUMB_H / Math.max(1, size.height));
+  const thumbW = useApp((s) => s.layersWidth) - THUMB_INSET;
+  const scale = Math.min(thumbW / Math.max(1, size.width), (thumbW * 0.75) / Math.max(1, size.height));
   const w = Math.max(1, Math.round(size.width * scale));
   const h = Math.max(1, Math.round(size.height * scale));
   useEffect(() => {
@@ -456,7 +457,34 @@ export function LayersPanel() {
   const stack = useApp((s) => s.layers);
   const active = useApp((s) => s.activeLayer);
   const collapsed = useApp((s) => s.collapsedGroups);
+  const width = useApp((s) => s.layersWidth);
   const dragging = useRef<string | null>(null);
+  const startResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const startX = e.clientX;
+    const startW = getApp().layersWidth;
+    const move = (ev: PointerEvent) => {
+      const next = Math.round(Math.min(LAYERS_WIDTH_RANGE[1], Math.max(LAYERS_WIDTH_RANGE[0], startW + startX - ev.clientX)));
+      if (next !== getApp().layersWidth) setApp({ layersWidth: next });
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      try {
+        localStorage.setItem(LAYERS_WIDTH_KEY, String(getApp().layersWidth));
+      } catch {
+        /* ignore */
+      }
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
   if (!open || stack.length === 0) return null;
   const drop = (index: number) => {
     const id = dragging.current;
@@ -486,7 +514,8 @@ export function LayersPanel() {
     if (!group || !collapsed.includes(group)) rows.push(item(layer, index));
   });
   return (
-    <aside className="layers-panel" aria-label={t('layers.title')}>
+    <aside className="layers-panel" aria-label={t('layers.title')} style={{ width }}>
+      <div className="layers-panel__resize" role="separator" aria-orientation="vertical" aria-label={t('layers.resize')} data-tooltip={t('layers.resize')} onPointerDown={startResize} />
       <button
         type="button"
         className="layers-panel__add"

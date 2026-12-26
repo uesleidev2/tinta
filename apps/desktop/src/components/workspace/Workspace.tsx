@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getApp, setApp, useApp } from '../../state/store.js';
+import { getApp, setApp, useApp, layersRoom } from '../../state/store.js';
 import { useEditor } from '../../ui/EditorContext.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
 import type { ToolPointer } from '../../editor/tools/tool.js';
@@ -19,7 +19,6 @@ import { TextBar } from '../ribbon/TextGroup.js';
 import { useT } from '../../i18n/runtime.js';
 import * as actions from '../../editor/actions.js';
 
-const LAYERS_PANEL_ROOM = 150;
 /** The hide is sent twice because cursor updates travel unreliably and a lost hide would strand the cursor. */
 const CURSOR_HIDE_REPEAT_MS = 400;
 
@@ -54,6 +53,7 @@ export function Workspace() {
   const showGrid = useApp((s) => s.showGrid);
   const classic = useApp((s) => s.uiStyle) === 'classic';
   const layersOpen = useApp((s) => s.layersOpen);
+  const layersWidth = useApp((s) => s.layersWidth);
   const showRulers = useApp((s) => s.showRulers);
   const showThumbnail = useApp((s) => s.showThumbnail);
   const chatOpen = useApp((s) => s.chatOpen && s.session.role !== 'solo');
@@ -138,7 +138,7 @@ export function Workspace() {
     const el = scroller.current;
     if (!el) return;
     const { width, height } = getApp().canvasSize;
-    const right = getApp().layersOpen ? LAYERS_PANEL_ROOM : 0;
+    const right = getApp().layersOpen ? layersRoom(getApp().layersWidth) : 0;
     const z =
       getApp().uiStyle === 'classic'
         ? Math.min((el.clientWidth - CLASSIC_PAD - CLASSIC_HANDLE_ROOM - right) / width, (el.clientHeight - CLASSIC_PAD - CLASSIC_HANDLE_ROOM) / height)
@@ -237,7 +237,7 @@ export function Workspace() {
   const w = canvas.width * zoom;
   const h = canvas.height * zoom;
   const slidersVisible = !classic && (tool === 'pencil' || tool === 'brush' || tool === 'eraser' || tool === 'shape');
-  const right = layersOpen ? LAYERS_PANEL_ROOM : 0;
+  const right = layersOpen ? layersRoom(layersWidth) : 0;
   const padding = classic
     ? `${CLASSIC_PAD}px ${CLASSIC_HANDLE_ROOM + right}px ${CLASSIC_HANDLE_ROOM}px ${CLASSIC_PAD}px`
     : `${PAD_Y}px ${PAD_X + right}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px`;
@@ -247,6 +247,7 @@ export function Workspace() {
       className="workspace-wrap"
       data-rulers={showRulers ? 'on' : undefined}
       data-layers={layersOpen ? 'on' : undefined}
+      style={{ '--layers-room': `${layersRoom(layersWidth)}px` } as React.CSSProperties}
       onDragOver={(e) => {
         if (![...e.dataTransfer.items].some((item) => item.kind === 'file' && item.type.startsWith('image/'))) return;
         e.preventDefault();

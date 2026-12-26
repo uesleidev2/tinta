@@ -348,6 +348,7 @@ export const en = {
   'layers.moveUp': 'Move up',
   'layers.moveDown': 'Move down',
   'layers.rename': 'Rename layer',
+  'layers.resize': 'Drag to resize the layers panel',
   'layers.group': 'Group',
   'layers.newGroup': 'New group',
   'layers.noGroup': 'No group',

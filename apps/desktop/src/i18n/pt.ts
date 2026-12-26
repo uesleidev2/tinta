@@ -349,6 +349,7 @@ export const pt: Strings = {
   'layers.moveUp': 'Mover para cima',
   'layers.moveDown': 'Mover para baixo',
   'layers.rename': 'Renomear camada',
+  'layers.resize': 'Arraste para redimensionar o painel de camadas',
   'layers.group': 'Grupo',
   'layers.newGroup': 'Novo grupo',
   'layers.noGroup': 'Sem grupo',
