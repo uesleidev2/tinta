@@ -20,3 +20,4 @@ export { CoverageMask } from './mask.js';
 export { bresenham } from './pixel-line.js';
 export { polygonSpans } from './region.js';
 export { canvasTransformLayout, orientedSize, placementMatrix, scaleSkewLayout, type Matrix } from './transform.js';
+export { IncrementalStroke } from './stroke-preview.js';

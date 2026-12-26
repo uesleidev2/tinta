@@ -1,4 +1,4 @@
-import { renderOp } from '@tinta/drawing-engine';
+import { IncrementalStroke, renderOp } from '@tinta/drawing-engine';
 import { createId, randomSeed, type StrokeOp, type StrokeTool } from '@tinta/shared';
 import { getApp } from '../../state/store.js';
 import type { Editor } from '../editor.js';
@@ -46,7 +46,13 @@ export class FreehandTool implements Tool {
       points: [round(p.x), round(p.y)],
     };
     this.stroke = { id: createId(), op, sent: 0 };
-    this.editor.overlay.setLocal((ctx) => renderOp(ctx, op, this.editor.doc.renderEnv));
+    const doc = this.editor.doc;
+    if (IncrementalStroke.supports(op, doc.width, doc.height)) {
+      const preview = new IncrementalStroke(op, doc.width, doc.height, doc.renderEnv);
+      this.editor.overlay.setLocal((ctx) => preview.draw(ctx));
+    } else {
+      this.editor.overlay.setLocal((ctx) => renderOp(ctx, op, doc.renderEnv));
+    }
     this.flushPreview();
   }
 
