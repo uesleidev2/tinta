@@ -1,0 +1,180 @@
+import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
+import type { BrushKind, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
+import type { SessionState } from '@tinta/multiplayer';
+import { detectLanguage, type Language } from '../i18n/index.js';
+import { CUSTOM_COLOR_SLOTS } from './palette.js';
+import { loadPrefs } from './prefs.js';
+
+export type ToolId = 'select' | 'pencil' | 'fill' | 'text' | 'eraser' | 'picker' | 'magnifier' | 'brush' | 'shape';
+export type SelectionMode = 'rectangle' | 'free-form';
+export type ThemePref = 'light' | 'dark' | 'system';
+export type ColorSlot = 'primary' | 'secondary';
+
+export interface TextSettings {
+  fontFamily: string;
+  fontSize: number;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strikethrough: boolean;
+  background: boolean;
+}
+
+export type DialogState =
+  | { type: 'properties' }
+  | { type: 'resize' }
+  | { type: 'edit-colors' }
+  | { type: 'join'; code: string }
+  | { type: 'confirm-new' }
+  | null;
+
+export interface Notice {
+  id: number;
+  tone: 'info' | 'success' | 'warning' | 'error';
+  text: string;
+  /** Auto-dismiss after this many ms; null keeps it until closed. */
+  timeoutMs: number | null;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+export interface AppState {
+  tool: ToolId;
+  /** Tool to return to after the color picker is used. */
+  previousTool: ToolId;
+  brush: BrushKind;
+  shape: ShapeKind;
+  shapeOutline: ShapeOutline;
+  shapeFill: ShapeFill;
+  selectionMode: SelectionMode;
+  transparentSelection: boolean;
+
+  primary: string;
+  secondary: string;
+  activeSlot: ColorSlot;
+  customColors: Array<string | null>;
+
+  /** Size per tool family, in document pixels. */
+  sizes: { pencil: number; brush: number; eraser: number; shape: number };
+  /** 0..100 */
+  opacity: number;
+  text: TextSettings;
+
+  zoom: number;
+  showGrid: boolean;
+  showStatusBar: boolean;
+  showCursors: boolean;
+
+  pointer: { x: number; y: number } | null;
+  selectionSize: Size | null;
+  canvasSize: Size;
+  canUndo: boolean;
+  canRedo: boolean;
+  hasSelection: boolean;
+
+  session: SessionState;
+  participants: Participant[];
+  collabOpen: boolean;
+  busy: 'creating' | 'joining' | null;
+
+  fileName: string | null;
+  theme: ThemePref;
+  language: Language;
+  displayName: string;
+  settingsOpen: boolean;
+  dialog: DialogState;
+  notices: Notice[];
+}
+
+const prefs = loadPrefs();
+
+export const initialSession = (selfId: string): SessionState => ({
+  role: 'solo',
+  status: 'idle',
+  roomCode: null,
+  selfId,
+  link: 'local',
+  hostOnline: true,
+  rttMs: null,
+});
+
+export const useApp = create<AppState>()(
+  subscribeWithSelector((): AppState => ({
+    tool: 'brush',
+    previousTool: 'brush',
+    brush: 'brush',
+    shape: 'rectangle',
+    shapeOutline: 'solid',
+    shapeFill: 'none',
+    selectionMode: 'rectangle',
+    transparentSelection: false,
+
+    primary: '#000000',
+    secondary: '#ffffff',
+    activeSlot: 'primary',
+    customColors: prefs.customColors ?? new Array<string | null>(CUSTOM_COLOR_SLOTS).fill(null),
+
+    sizes: { pencil: 1, brush: 5, eraser: 10, shape: 3 },
+    opacity: 100,
+    text: {
+      fontFamily: 'Segoe UI',
+      fontSize: 24,
+      bold: false,
+      italic: false,
+      underline: false,
+      strikethrough: false,
+      background: false,
+    },
+
+    zoom: 1,
+    showGrid: false,
+    showStatusBar: true,
+    showCursors: true,
+
+    pointer: null,
+    selectionSize: null,
+    canvasSize: { width: 0, height: 0 },
+    canUndo: false,
+    canRedo: false,
+    hasSelection: false,
+
+    session: initialSession(''),
+    participants: [],
+    collabOpen: false,
+    busy: null,
+
+    fileName: null,
+    theme: prefs.theme ?? 'system',
+    language: prefs.language ?? detectLanguage(),
+    displayName: prefs.displayName ?? '',
+    settingsOpen: false,
+    dialog: null,
+    notices: [],
+  })),
+);
+
+export const setApp = useApp.setState;
+export const getApp = useApp.getState;
+
+let noticeId = 0;
+
+export function pushNotice(tone: Notice['tone'], text: string, timeoutMs: number | null = 5000): void {
+  const notice: Notice = { id: ++noticeId, tone, text, timeoutMs };
+  setApp((s) => ({ notices: [...s.notices.slice(-3), notice] }));
+}
+
+export function dismissNotice(id: number): void {
+  setApp((s) => ({ notices: s.notices.filter((n) => n.id !== id) }));
+}
+
+/** The size slider edits the size of whichever tool family is active. */
+export function sizeKeyFor(tool: ToolId): keyof AppState['sizes'] {
+  if (tool === 'pencil') return 'pencil';
+  if (tool === 'eraser') return 'eraser';
+  if (tool === 'shape') return 'shape';
+  return 'brush';
+}

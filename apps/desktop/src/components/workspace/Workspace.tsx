@@ -1,0 +1,160 @@
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { getApp, setApp, useApp } from '../../state/store.js';
+import { useEditor } from '../../ui/EditorContext.js';
+import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
+import type { ToolPointer } from '../../editor/tools/tool.js';
+import { SideSliders } from '../SideSliders.js';
+import { Notices } from '../Notices.js';
+import { BrushCursor } from './BrushCursor.js';
+import { CanvasHandles } from './CanvasHandles.js';
+import { CursorLayer } from './CursorLayer.js';
+import { RemoteRegions, SelectionLayer, ShapeHandles } from './Overlays.js';
+import { TextEditor } from './TextEditor.js';
+
+const PAD_X = 48;
+const PAD_LEFT_SLIDERS = 140;
+const PAD_Y = 40;
+
+export function Workspace() {
+  const editor = useEditor();
+  const scroller = useRef<HTMLDivElement>(null);
+  const base = useRef<HTMLCanvasElement>(null);
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const zoom = useApp((s) => s.zoom);
+  const canvas = useApp((s) => s.canvasSize);
+  const tool = useApp((s) => s.tool);
+  const showGrid = useApp((s) => s.showGrid);
+
+  useEffect(() => {
+    if (!scroller.current || !base.current || !overlay.current) return;
+    editor.view.attach({ scroller: scroller.current, base: base.current, overlay: overlay.current });
+    return () => editor.view.detach();
+  }, [editor]);
+
+  useLayoutEffect(() => {
+    editor.view.applyZoomAnchor();
+  }, [editor, zoom]);
+
+  const fit = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const { width, height } = getApp().canvasSize;
+    const z = Math.min((el.clientWidth - PAD_LEFT_SLIDERS - PAD_X) / width, (el.clientHeight - PAD_Y * 2) / height);
+    setApp({ zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(z * 1000) / 1000)) });
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('tinta:fit', fit);
+    return () => window.removeEventListener('tinta:fit', fit);
+  }, [fit]);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      editor.view.anchorZoom(e.clientX, e.clientY);
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0025));
+      const next = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, getApp().zoom * factor));
+      setApp({ zoom: Math.round(next * 1000) / 1000 });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [editor]);
+
+  const toPointer = (e: React.PointerEvent | PointerEvent): ToolPointer => {
+    const native = 'nativeEvent' in e ? e.nativeEvent : e;
+    const p = editor.view.clientToDoc(native.clientX, native.clientY);
+    const coalesced: number[] = [];
+    if (typeof native.getCoalescedEvents === 'function') {
+      for (const c of native.getCoalescedEvents()) {
+        const q = editor.view.clientToDoc(c.clientX, c.clientY);
+        coalesced.push(q.x, q.y);
+      }
+    }
+    return {
+      x: p.x,
+      y: p.y,
+      button: native.button,
+      shift: native.shiftKey,
+      ctrl: native.ctrlKey || native.metaKey,
+      alt: native.altKey,
+      clientX: native.clientX,
+      clientY: native.clientY,
+      coalesced,
+      detail: native.detail,
+    };
+  };
+
+  const onFramePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.button !== 2) return;
+    if (e.target !== frame.current && !(e.target as HTMLElement).dataset.canvasLayer) return;
+    e.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    frame.current?.setPointerCapture(e.pointerId);
+    editor.pointerDown(e.pointerId, toPointer(e));
+  };
+
+  const onFramePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = toPointer(e);
+    editor.pointerMove(e.pointerId, p);
+    editor.session.sendCursor({ x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, visible: true });
+  };
+
+  const onFramePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    editor.pointerUp(e.pointerId, toPointer(e));
+  };
+
+  const onWorkspacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (frame.current?.contains(e.target as Node)) return;
+    if ((e.target as HTMLElement).closest('.side-sliders, .notices, .canvas-handle')) return;
+    editor.finishTool();
+  };
+
+  const w = canvas.width * zoom;
+  const h = canvas.height * zoom;
+  const slidersVisible = tool === 'pencil' || tool === 'brush' || tool === 'eraser' || tool === 'shape';
+
+  return (
+    <div className="workspace-wrap">
+      <div
+        ref={scroller}
+        className="workspace"
+        onPointerDown={onWorkspacePointerDown}
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerLeave={() => {
+          setApp({ pointer: null });
+          editor.session.sendCursor({ x: 0, y: 0, visible: false });
+        }}
+      >
+        <div className="workspace__stage" style={{ padding: `${PAD_Y}px ${PAD_X}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px` }}>
+          <div
+            ref={frame}
+            className="canvas-frame"
+            style={{ width: w, height: h, cursor: editor.tools[tool].cursor() }}
+            data-zoomed={zoom >= 2 ? 'true' : undefined}
+            onPointerDown={onFramePointerDown}
+            onPointerMove={onFramePointerMove}
+            onPointerUp={onFramePointerUp}
+            onPointerCancel={(e) => editor.pointerCancel(e.pointerId)}
+          >
+            <canvas ref={base} className="canvas-layer canvas-layer--base" data-canvas-layer="base" />
+            <canvas ref={overlay} className="canvas-layer canvas-layer--overlay" data-canvas-layer="overlay" />
+            {showGrid && zoom >= 2 && <div className="canvas-grid" data-canvas-layer="grid" style={{ backgroundSize: `${zoom}px ${zoom}px` }} />}
+            <RemoteRegions />
+            <SelectionLayer />
+            <ShapeHandles />
+            <TextEditor />
+            <CursorLayer />
+            <BrushCursor frame={frame} />
+            <CanvasHandles />
+          </div>
+        </div>
+      </div>
+      <SideSliders />
+      <Notices />
+    </div>
+  );
+}

@@ -1,0 +1,368 @@
+.ribbon {
+  height: var(--ribbon-height);
+  background: var(--ribbon-bg);
+  border-top: 1px solid var(--ribbon-border);
+  border-bottom: 1px solid var(--ribbon-border);
+  min-width: 0;
+}
+
+.ribbon__scroller {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.ribbon__scroller::-webkit-scrollbar {
+  display: none;
+}
+
+.ribbon-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  padding: 0 15px;
+}
+
+.ribbon-group + .ribbon-group::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 1px;
+  background: var(--divider);
+}
+
+.ribbon-group__body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.ribbon-group__label {
+  height: 30px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-secondary);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rb-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  flex: none;
+}
+
+.rb-button:hover:not(:disabled),
+.rb-button.is-open {
+  background: var(--control-hover);
+}
+
+.rb-button:active:not(:disabled) {
+  background: var(--control-pressed);
+}
+
+.rb-button.is-selected {
+  background: var(--control-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.rb-button:disabled {
+  opacity: 0.4;
+}
+
+.rb-button--dropdown {
+  width: 67px;
+  gap: 4px;
+  padding-left: 4px;
+}
+
+.rb-button--dropdown > svg:last-child {
+  color: var(--text-secondary);
+}
+
+.rb-button--size {
+  width: 45px;
+  height: 61px;
+}
+
+.rb-button--small {
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
+}
+
+.rb-button--edit-colors {
+  width: 50px;
+  height: 50px;
+}
+
+.rb-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.rb-grid--tools {
+  grid-template-columns: repeat(3, 40px);
+}
+
+.rb-grid--image {
+  grid-template-columns: 40px 67px;
+}
+
+.rb-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rb-large {
+  display: flex;
+  flex-direction: column;
+  width: 50px;
+  height: 67px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+}
+
+.rb-large__main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  color: var(--text);
+}
+
+.rb-large__chevron {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 23px;
+  color: var(--text-secondary);
+}
+
+.rb-large__main:hover,
+.rb-large__chevron:hover,
+.rb-large.is-open .rb-large__chevron {
+  background: var(--control-hover);
+}
+
+.rb-large.is-selected {
+  background: var(--control-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.rb-large.is-selected .rb-large__chevron {
+  border-top: 1px solid var(--divider);
+}
+
+.shape-gallery {
+  display: grid;
+  grid-template-columns: repeat(7, 28px);
+  grid-auto-rows: 28px;
+  align-content: start;
+  width: 218px;
+  height: 100px;
+  padding: 6px 7px;
+  margin-top: -6px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--control-fill);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.shape-gallery__item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+}
+
+.shape-gallery__item:hover {
+  background: var(--control-hover);
+}
+
+.shape-gallery__item.is-selected {
+  background: var(--control-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.color-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.color-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 45px;
+  height: 45px;
+  border-radius: 50%;
+}
+
+.color-slot__dot {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--swatch-ring);
+}
+
+.color-slot.is-active {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.color-slot.is-active .color-slot__dot {
+  width: 34px;
+  height: 34px;
+}
+
+.color-slot:hover:not(.is-active) {
+  background: var(--control-hover);
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(10, 30px);
+  grid-template-rows: repeat(3, 30px);
+}
+
+.swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+}
+
+.swatch:hover:not(.swatch--empty) .swatch__dot {
+  box-shadow: inset 0 0 0 1px var(--swatch-ring), 0 0 0 2px var(--ribbon-bg), 0 0 0 3px var(--text-tertiary);
+}
+
+.swatch__dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--swatch-ring);
+}
+
+.swatch--empty .swatch__dot {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-tertiary);
+}
+
+.edit-colors-icon {
+  position: relative;
+  display: inline-block;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #fff 0%, rgba(255, 255, 255, 0) 70%),
+    conic-gradient(from 90deg, #ff3b30, #ffcc00, #34c759, #00c7be, #0a84ff, #bf5af2, #ff2d55, #ff3b30);
+}
+
+.edit-colors-icon__plus {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  color: var(--text);
+}
+
+.brush-list {
+  display: grid;
+  grid-template-columns: repeat(3, 56px);
+  gap: 4px;
+  padding: 6px;
+}
+
+.brush-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+}
+
+.brush-list__item:hover {
+  background: var(--control-hover);
+}
+
+.brush-list__item.is-selected {
+  background: var(--control-selected);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.size-menu {
+  min-width: 180px;
+}
+
+.size-menu__item {
+  gap: 12px;
+}
+
+.size-menu__label {
+  width: 40px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.size-menu__line {
+  flex: 1;
+  background: var(--text);
+  border-radius: 1px;
+}
+
+.size-menu__item.is-selected {
+  background: var(--control-hover);
+}
+
+.text-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.text-group__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.combo--font {
+  width: 170px;
+}
+
+.combo--size {
+  width: 64px;
+}
+
+.text-group__divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--divider);
+}
+
+.rb-button--text-bg {
+  width: 32px;
+  height: 32px;
+}

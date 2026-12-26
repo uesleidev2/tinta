@@ -1,0 +1,126 @@
+import { renderOp } from '@tinta/drawing-engine';
+import { createId, randomSeed, type StrokeOp, type StrokeTool } from '@tinta/shared';
+import { getApp } from '../../state/store.js';
+import type { Editor } from '../editor.js';
+import { cursors } from './cursors.js';
+import type { Tool, ToolPointer } from './tool.js';
+
+const PREVIEW_INTERVAL_MS = 33;
+
+const round = (n: number) => Math.round(n * 100) / 100;
+
+interface ActiveStroke {
+  id: string;
+  op: StrokeOp;
+  sent: number;
+}
+
+/** Pencil, brushes and eraser: record pointer samples into a StrokeOp, stream previews, commit on release. */
+export class FreehandTool implements Tool {
+  private stroke: ActiveStroke | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(
+    readonly id: 'pencil' | 'brush' | 'eraser',
+    private readonly editor: Editor,
+  ) {}
+
+  cursor(): string {
+    if (this.id === 'pencil') return cursors.pencil;
+    return 'none';
+  }
+
+  down(p: ToolPointer): void {
+    if (p.button !== 0 && p.button !== 2) return;
+    const state = getApp();
+    const tool: StrokeTool = this.id;
+    const color = tool === 'eraser' || p.button === 2 ? state.secondary : state.primary;
+    const op: StrokeOp = {
+      kind: 'stroke',
+      tool,
+      brush: state.brush,
+      color,
+      size: this.editor.activeSize,
+      opacity: tool === 'eraser' ? 1 : state.opacity / 100,
+      seed: randomSeed(),
+      points: [round(p.x), round(p.y)],
+    };
+    this.stroke = { id: createId(), op, sent: 0 };
+    this.editor.overlay.setLocal((ctx) => renderOp(ctx, op, this.editor.doc.renderEnv));
+    this.flushPreview();
+  }
+
+  move(p: ToolPointer): void {
+    const stroke = this.stroke;
+    if (!stroke) return;
+    const pts = stroke.op.points;
+    const samples = p.coalesced.length > 0 ? p.coalesced : [p.x, p.y];
+    const minStep = this.id === 'pencil' ? 0.5 : 0.75;
+    for (let i = 0; i < samples.length; i += 2) {
+      const x = round(samples[i]!);
+      const y = round(samples[i + 1]!);
+      const lx = pts[pts.length - 2]!;
+      const ly = pts[pts.length - 1]!;
+      if (Math.abs(x - lx) < minStep && Math.abs(y - ly) < minStep) continue;
+      pts.push(x, y);
+    }
+    this.editor.overlay.invalidate();
+    this.schedulePreview();
+  }
+
+  up(): void {
+    const stroke = this.stroke;
+    if (!stroke) return;
+    this.stroke = null;
+    this.clearPreviewTimer();
+    this.editor.overlay.setLocal(null);
+    this.editor.submit(stroke.op, { id: stroke.id });
+  }
+
+  finish(): void {
+    if (this.stroke) this.up();
+  }
+
+  cancel(): boolean {
+    const stroke = this.stroke;
+    if (!stroke) return false;
+    this.stroke = null;
+    this.clearPreviewTimer();
+    this.editor.overlay.setLocal(null);
+    this.editor.session.sendPreview({ type: 'end', id: stroke.id });
+    return true;
+  }
+
+  hasPendingWork(): boolean {
+    return this.stroke !== null;
+  }
+
+  private schedulePreview(): void {
+    if (this.previewTimer !== null) return;
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = null;
+      this.flushPreview();
+    }, PREVIEW_INTERVAL_MS);
+  }
+
+  private clearPreviewTimer(): void {
+    if (this.previewTimer !== null) clearTimeout(this.previewTimer);
+    this.previewTimer = null;
+  }
+
+  private flushPreview(): void {
+    const stroke = this.stroke;
+    if (!stroke) return;
+    const pts = stroke.op.points;
+    if (stroke.sent >= pts.length) return;
+    const { kind: _kind, points: _points, ...style } = stroke.op;
+    this.editor.session.sendPreview({
+      type: 'stroke',
+      id: stroke.id,
+      style,
+      points: pts.slice(stroke.sent),
+      append: stroke.sent > 0,
+    });
+    stroke.sent = pts.length;
+  }
+}
