@@ -13,8 +13,12 @@ import {
 } from './constants.js';
 import type { Asset } from './document.js';
 import {
+  ADJUST_EFFECTS,
+  ADJUST_PARAMS,
   BRUSH_KINDS,
   CANVAS_TRANSFORMS,
+  GRADIENT_MODES,
+  GRADIENT_TYPES,
   SHAPE_FILLS,
   SHAPE_KINDS,
   SHAPE_OUTLINES,
@@ -107,7 +111,8 @@ function isShapeOp(o: Obj): o is Obj & ShapeOp {
     isColor(o.outlineColor) &&
     isColor(o.fillColor) &&
     inRange(o.size, 1, MAX_BRUSH_SIZE) &&
-    isOpacity(o.opacity)
+    isOpacity(o.opacity) &&
+    (o.seed === undefined || (isInt(o.seed) && o.seed >= 0 && o.seed <= 0xffffffff))
   );
 }
 
@@ -127,6 +132,19 @@ function isTextOp(o: Obj): o is Obj & TextOp {
     (o.background === null || isColor(o.background)) &&
     isOpacity(o.opacity)
   );
+}
+
+function isAdjustParams(effect: (typeof ADJUST_EFFECTS)[number], v: unknown): boolean {
+  if (!isObj(v)) return false;
+  const spec = ADJUST_PARAMS[effect];
+  const keys = Object.keys(v);
+  if (keys.length !== Object.keys(spec).length) return false;
+  for (const key of keys) {
+    const range = Object.prototype.hasOwnProperty.call(spec, key) ? spec[key] : undefined;
+    const value = v[key];
+    if (!range || !isInt(value) || value < range[0] || value > range[1]) return false;
+  }
+  return true;
 }
 
 export function isDocumentOp(v: unknown): v is DocumentOp {
@@ -176,6 +194,28 @@ export function isDocumentOp(v: unknown): v is DocumentOp {
       return isRect(v.rect) && isMask(v.mask) && isColor(v.color) && optBool(v.clear);
     case 'alpha-mask':
       return isId(v.asset) && isRect(v.rect);
+    case 'adjust':
+      return (
+        oneOf(ADJUST_EFFECTS, v.effect) &&
+        isRect(v.rect) &&
+        isMask(v.mask) &&
+        isAdjustParams(v.effect, v.params) &&
+        isInt(v.seed) &&
+        v.seed >= 0 &&
+        v.seed <= 0xffffffff
+      );
+    case 'gradient':
+      return (
+        oneOf(GRADIENT_TYPES, v.gradient) &&
+        oneOf(GRADIENT_MODES, v.mode) &&
+        isPoints(v.points, 2, 2) &&
+        isColor(v.color1) &&
+        isColor(v.color2) &&
+        isOpacity(v.opacity) &&
+        optBool(v.reverse) &&
+        isRect(v.rect) &&
+        isMask(v.mask)
+      );
     case 'add-layer':
       return isId(v.layer) && isLayerIndex(v.index) && isStr(v.name, MAX_LAYER_NAME);
     case 'delete-layer':

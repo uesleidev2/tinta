@@ -55,15 +55,54 @@ export const SHAPE_KINDS = [
 ] as const;
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
-export const SHAPE_OUTLINES = ['none', 'solid'] as const;
+/** Paint's outline and fill styles; the textured ones use the brush of the same name. */
+export const SHAPE_OUTLINES = ['none', 'solid', 'crayon', 'marker', 'oil', 'natural-pencil', 'watercolor'] as const;
 export type ShapeOutline = (typeof SHAPE_OUTLINES)[number];
-export const SHAPE_FILLS = ['none', 'solid'] as const;
+export const SHAPE_FILLS = ['none', 'solid', 'crayon', 'marker', 'oil', 'natural-pencil', 'watercolor'] as const;
 export type ShapeFill = (typeof SHAPE_FILLS)[number];
 
 export const CANVAS_TRANSFORMS = ['rotate-cw', 'rotate-ccw', 'rotate-180', 'flip-horizontal', 'flip-vertical'] as const;
 export type CanvasTransform = (typeof CANVAS_TRANSFORMS)[number];
 
 export type QuarterTurn = 0 | 90 | 180 | 270;
+
+/** Paint.NET adjustments and effects, in menu order. */
+export const ADJUST_EFFECTS = [
+  'auto-level',
+  'black-and-white',
+  'brightness-contrast',
+  'hue-saturation',
+  'invert',
+  'posterize',
+  'sepia',
+  'gaussian-blur',
+  'sharpen',
+  'noise',
+  'pixelate',
+  'emboss',
+] as const;
+export type AdjustEffect = (typeof ADJUST_EFFECTS)[number];
+
+/** Integer parameters of each effect: [min, max, default]. Ops must carry exactly these keys. */
+export const ADJUST_PARAMS: Record<AdjustEffect, Readonly<Record<string, readonly [number, number, number]>>> = {
+  'auto-level': {},
+  'black-and-white': {},
+  'brightness-contrast': { brightness: [-100, 100, 0], contrast: [-100, 100, 0] },
+  'hue-saturation': { hue: [-180, 180, 0], saturation: [0, 200, 100], lightness: [-100, 100, 0] },
+  invert: {},
+  posterize: { levels: [2, 64, 16] },
+  sepia: {},
+  'gaussian-blur': { radius: [0, 200, 2] },
+  sharpen: { amount: [1, 20, 10] },
+  noise: { intensity: [0, 100, 64], saturation: [0, 400, 100], coverage: [0, 100, 100] },
+  pixelate: { size: [1, 100, 2] },
+  emboss: { angle: [0, 360, 0] },
+};
+
+export const GRADIENT_TYPES = ['linear', 'reflected', 'diamond', 'radial'] as const;
+export type GradientType = (typeof GRADIENT_TYPES)[number];
+export const GRADIENT_MODES = ['color', 'transparency'] as const;
+export type GradientMode = (typeof GRADIENT_MODES)[number];
 
 /**
  * Freehand stroke. Points are a flat [x0, y0, x1, y1, ...] list in document pixel space.
@@ -108,6 +147,8 @@ export interface ShapeOp {
   fillColor: Color;
   size: number;
   opacity: number;
+  /** Drives the textured outline and fill styles (crayon grain, oil bristles, ...). Absent means 0. */
+  seed?: number;
   /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
   layer?: LayerId;
 }
@@ -208,6 +249,45 @@ export interface AlphaMaskOp {
   layer?: LayerId;
 }
 
+/**
+ * Adjustment or effect computed in plain TypeScript on the layer's pixels inside `rect` (optionally clipped to
+ * polygon `mask`, even-odd, pixel centers), so every peer gets identical pixels. Neighborhood effects read pixels
+ * around `rect` but only write inside it. `params` has exactly the keys of ADJUST_PARAMS[effect]; `seed` drives noise.
+ */
+export interface AdjustOp {
+  kind: 'adjust';
+  effect: AdjustEffect;
+  rect: Rect;
+  mask: number[] | null;
+  params: Record<string, number>;
+  seed: number;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
+}
+
+/**
+ * Paint.NET gradient from (x1, y1) (`color1`) to (x2, y2) (`color2`), inside `rect` (optionally clipped to polygon
+ * `mask`). Color mode blends the gradient over the pixels with `opacity`; transparency mode fades the existing
+ * pixels' alpha from opaque at the start to transparent at the end (scaled by `opacity`), ignoring the colors.
+ */
+export interface GradientOp {
+  kind: 'gradient';
+  gradient: GradientType;
+  mode: GradientMode;
+  /** [x1, y1, x2, y2] in document pixels. */
+  points: number[];
+  color1: Color;
+  color2: Color;
+  /** 0..1 */
+  opacity: number;
+  /** Transparency mode: transparent at the start and opaque at the end instead (right-drag). */
+  reverse?: boolean;
+  rect: Rect;
+  mask: number[] | null;
+  /** Layer painted on; absent means the bottom layer. Ops whose layer no longer exists paint nothing. */
+  layer?: LayerId;
+}
+
 /** Changes the canvas size. Existing pixels move by (offsetX, offsetY); new area is filled with `background`. */
 export interface ResizeCanvasOp {
   kind: 'resize-canvas';
@@ -295,7 +375,7 @@ export interface RedoOp {
 }
 
 /** Ops that paint pixels inside the current canvas bounds. Rasterized by @tinta/drawing-engine renderOp. */
-export type DrawOp = StrokeOp | ShapeOp | FillOp | TextOp | ImageOp | SelectionOp | EraseRegionOp | AlphaMaskOp;
+export type DrawOp = StrokeOp | ShapeOp | FillOp | TextOp | ImageOp | SelectionOp | EraseRegionOp | AlphaMaskOp | AdjustOp | GradientOp;
 /** Ops that replace the canvas bitmap (size or orientation). */
 export type CanvasOp = ResizeCanvasOp | ScaleCanvasOp | TransformCanvasOp | NewDocumentOp;
 /** Ops that change the layer stack (not pixels inside a layer). */

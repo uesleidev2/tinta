@@ -1,5 +1,5 @@
 import { renderOp } from '@tinta/drawing-engine';
-import { createId, type ShapeKind, type ShapeOp } from '@tinta/shared';
+import { createId, randomSeed, type ShapeKind, type ShapeOp } from '@tinta/shared';
 import { getApp } from '../../state/store.js';
 import type { Editor } from '../editor.js';
 import { setInteraction } from '../interaction.js';
@@ -30,6 +30,7 @@ export class ShapeTool implements Tool {
   readonly id = 'shape' as const;
   private mode: Mode = { type: 'idle' };
   private shapeId = '';
+  private seed = 0;
   private kind: ShapeKind = 'rectangle';
   private points: number[] = [];
   private swapColors = false;
@@ -85,6 +86,7 @@ export class ShapeTool implements Tool {
     const state = getApp();
     this.kind = state.shape;
     this.shapeId = createId();
+    this.seed = randomSeed();
     this.swapColors = p.button === 2;
     const x = Math.round(p.x);
     const y = Math.round(p.y);
@@ -257,12 +259,13 @@ export class ShapeTool implements Tool {
       kind: 'shape',
       shape: this.kind,
       points,
-      outline: lineLike ? 'solid' : state.shapeOutline,
+      outline: lineLike && state.shapeOutline === 'none' ? 'solid' : state.shapeOutline,
       fill: lineLike ? 'none' : state.shapeFill,
       outlineColor: a,
       fillColor: b,
       size: state.sizes.shape,
       opacity: state.opacity / 100,
+      seed: this.seed,
     };
   }
 

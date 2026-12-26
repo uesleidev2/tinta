@@ -1203,3 +1203,68 @@
 .cl-group--layers .cl-group__label {
   display: none;
 }
+
+.app[data-ui='classic'] .rulers__corner,
+.app[data-ui='classic'] .rulers__top,
+.app[data-ui='classic'] .rulers__left {
+  --ruler-bg: var(--cl-ribbon);
+  --ruler-strip: var(--cl-bg);
+  border-color: var(--cl-border);
+}
+
+.app[data-ui='classic'] .thumbnail-window {
+  border-color: var(--cl-menu-border);
+  background: var(--cl-ribbon);
+  box-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.app[data-ui='classic'] .thumbnail-window__title {
+  height: 24px;
+  background: var(--cl-bg);
+  border-color: var(--cl-border);
+}
+
+.app[data-ui='classic'] .thumbnail-window__body {
+  background: var(--cl-workspace);
+}
+
+.cl-group--show .cl-checks {
+  display: grid;
+  grid-template-rows: repeat(3, auto);
+  grid-auto-flow: column;
+  column-gap: 14px;
+  align-content: start;
+}
+
+.cl-group--display .cl-checks {
+  align-self: flex-start;
+}
+
+.cl-file__recent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  text-align: left;
+  border: 1px solid transparent;
+  color: var(--cl-text);
+}
+
+.cl-file__recent:hover,
+.cl-file__recent:focus-visible {
+  background: var(--cl-menu-hover);
+  border-color: var(--cl-menu-hover-border);
+}
+
+.cl-file__recent-key {
+  width: 12px;
+  text-decoration: underline;
+}
+
+.cl-file__recent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

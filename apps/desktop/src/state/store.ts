@@ -1,14 +1,14 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { BrushKind, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
+import type { AdjustEffect, BrushKind, GradientMode, GradientType, Participant, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
 import type { SessionState } from '@tinta/multiplayer';
 import type { LayerInfo } from '@tinta/drawing-engine';
 import { detectLanguage, type Language } from '../i18n/index.js';
 import { CUSTOM_COLOR_SLOTS } from './palette.js';
 import { loadPrefs, type UiStyle } from './prefs.js';
 
-export type ToolId = 'select' | 'pencil' | 'fill' | 'text' | 'eraser' | 'picker' | 'magnifier' | 'brush' | 'shape';
-export type SelectionMode = 'rectangle' | 'free-form';
+export type ToolId = 'select' | 'pencil' | 'fill' | 'text' | 'eraser' | 'picker' | 'magnifier' | 'brush' | 'shape' | 'gradient';
+export type SelectionMode = 'rectangle' | 'free-form' | 'magic-wand';
 export type ThemePref = 'light' | 'dark' | 'system';
 export type ColorSlot = 'primary' | 'secondary';
 
@@ -28,6 +28,7 @@ export type DialogState =
   | { type: 'edit-colors' }
   | { type: 'join'; code: string }
   | { type: 'confirm-new' }
+  | { type: 'adjust'; effect: AdjustEffect }
   | null;
 
 export interface Notice {
@@ -53,6 +54,12 @@ export interface AppState {
   shapeFill: ShapeFill;
   selectionMode: SelectionMode;
   transparentSelection: boolean;
+  /** Magic wand tolerance, 0..100 percent. */
+  wandTolerance: number;
+  /** Magic wand flood mode: every similar pixel instead of only the connected region. */
+  wandGlobal: boolean;
+  gradientType: GradientType;
+  gradientMode: GradientMode;
 
   primary: string;
   secondary: string;
@@ -77,6 +84,8 @@ export interface AppState {
 
   zoom: number;
   showGrid: boolean;
+  showRulers: boolean;
+  showThumbnail: boolean;
   showStatusBar: boolean;
   showCursors: boolean;
 
@@ -93,6 +102,8 @@ export interface AppState {
   busy: 'creating' | 'joining' | null;
 
   fileName: string | null;
+  /** Size on disk and time of the file last opened or saved (Image properties). */
+  fileInfo: { size: number; saved: number } | null;
   theme: ThemePref;
   uiStyle: UiStyle;
   language: Language;
@@ -127,6 +138,10 @@ export const useApp = create<AppState>()(
     shapeFill: 'none',
     selectionMode: 'rectangle',
     transparentSelection: false,
+    wandTolerance: 50,
+    wandGlobal: false,
+    gradientType: 'linear',
+    gradientMode: 'color',
 
     primary: '#000000',
     secondary: '#ffffff',
@@ -153,6 +168,8 @@ export const useApp = create<AppState>()(
 
     zoom: 1,
     showGrid: false,
+    showRulers: false,
+    showThumbnail: false,
     showStatusBar: true,
     showCursors: true,
 
@@ -169,6 +186,7 @@ export const useApp = create<AppState>()(
     busy: null,
 
     fileName: null,
+    fileInfo: null,
     theme: prefs.theme ?? 'system',
     uiStyle: prefs.uiStyle ?? 'modern',
     language: prefs.language ?? detectLanguage(),

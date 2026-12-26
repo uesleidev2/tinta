@@ -1,7 +1,10 @@
 import {
+  AUTO_SIGNALING,
   createGuestSession,
   createHostSession,
   createSoloSession,
+  isMqttSignalingUrl,
+  MQTT_SIGNALING,
   SessionError,
   type Session,
   type SessionCloseReason,
@@ -15,14 +18,63 @@ import { setInteraction } from './interaction.js';
 
 const log = createLogger('collab');
 
-export function signalingUrl(): string {
-  const param = new URLSearchParams(location.search).get('server');
-  const configured = (import.meta.env.VITE_SIGNALING_URL as string | undefined) ?? '';
-  return param || configured || location.origin;
+const CUSTOM_SERVER_KEY = 'tinta.signaling.v1';
+/** Where invite links point when the app runs from a non-shareable origin (the Windows app). */
+const PUBLIC_APP_URL = (import.meta.env.VITE_PUBLIC_URL as string | undefined) || 'https://uesleidev2.github.io/tinta/';
+
+/** Saved Settings override: a Tinta server URL, "mqtt", or MQTT broker URLs (wss://…). Empty = automatic. */
+export function customServer(): string {
+  try {
+    return localStorage.getItem(CUSTOM_SERVER_KEY) ?? '';
+  } catch {
+    return '';
+  }
 }
 
+export function setCustomServer(value: string): void {
+  try {
+    if (value.trim()) localStorage.setItem(CUSTOM_SERVER_KEY, value.trim());
+    else localStorage.removeItem(CUSTOM_SERVER_KEY);
+  } catch (error) {
+    log.warn('could not save the custom server', error);
+  }
+}
+
+/** Turns what a person typed into a signaling URL, or null when it is not one. */
+export function toSignalingUrl(input: string): string | null {
+  const value = input.trim();
+  if (!value) return null;
+  if (/^mqtt:?$/i.test(value) || isMqttSignalingUrl(value)) return value.toLowerCase() === 'mqtt' ? MQTT_SIGNALING : value;
+  if (/^wss?:\/\//i.test(value)) return MQTT_SIGNALING + value;
+  if (/^https?:\/\//i.test(value)) return value.replace(/\/+$/, '');
+  return null;
+}
+
+/** The Windows app (Tauri) and file:// pages have no server of ours and no shareable origin. */
+function isAppShell(): boolean {
+  return location.protocol === 'tauri:' || location.hostname === 'tauri.localhost' || location.protocol === 'file:';
+}
+
+/**
+ * Signaling backend: ?server=, then the Settings override, then VITE_SIGNALING (mqtt|server) and
+ * VITE_SIGNALING_URL. Otherwise the dev server proxies our Socket.IO server; GitHub Pages and the Windows app
+ * use public MQTT brokers; any other origin probes for our server ("npm start") and falls back to MQTT.
+ */
+export function signalingUrl(): string {
+  const param = new URLSearchParams(location.search).get('server');
+  const override = (param && toSignalingUrl(param)) || toSignalingUrl(customServer());
+  if (override) return override;
+  const mode = (import.meta.env.VITE_SIGNALING as string | undefined)?.toLowerCase();
+  const configured = (import.meta.env.VITE_SIGNALING_URL as string | undefined) ?? '';
+  if (mode === 'mqtt') return toSignalingUrl(configured) ?? MQTT_SIGNALING;
+  if (mode === 'server' || configured) return configured || location.origin;
+  if (isAppShell() || location.hostname.endsWith('.github.io')) return MQTT_SIGNALING;
+  return import.meta.env.DEV ? location.origin : AUTO_SIGNALING + location.origin;
+}
+
+/** Shareable link to a room: this page's origin and base path, or the public web app from the Windows app. */
 export function inviteLink(code: string): string {
-  const url = new URL(location.href);
+  const url = new URL(isAppShell() ? PUBLIC_APP_URL : location.href);
   url.search = '';
   url.hash = '';
   url.searchParams.set('room', code);

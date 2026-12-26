@@ -1,4 +1,5 @@
 import type { ReactElement, SVGProps } from 'react';
+import type { ShapeFill, ShapeOutline } from '@tinta/shared';
 
 /*
  * Colorful icons for the classic (Windows 10 Paint) look: soft fills, dark outlines and a bit of color,
@@ -515,3 +516,84 @@ export const RemoveBackgroundSmallIcon = icon(
     <path d="M5 14.5c.6-2.4 2.2-3.6 4-3.6s3.4 1.2 4 3.6z" fill="#f7b26a" stroke="#8a4e10" strokeWidth={0.8} />
   </>,
 );
+
+/* ---------- shape outline and fill styles (16) ---------- */
+
+const WAVE = 'M2 11c2.5-5 5-5 6-2.5s3.5 2.5 6-2.5';
+const SQUARE = 'M2.5 2.5h11v11h-11z';
+const SLASH = <path d="M2 14L14 2" stroke="#c42b1c" strokeWidth={1.4} />;
+const CRAYON_GRAIN = [
+  [4, 4.2], [6.2, 4], [8.4, 4.6], [10.6, 4.1], [12.2, 5], [4.8, 6.4], [7, 6.2], [9.4, 6.6], [11.6, 6.8], [4, 8.6],
+  [6, 8.4], [8.2, 8.8], [10.4, 8.5], [12.4, 9], [5, 10.8], [7.2, 10.6], [9.4, 11], [11.6, 10.8], [4.2, 12.4], [6.6, 12.6],
+  [8.8, 12.2], [11, 12.6], [12.4, 12],
+];
+
+export const SHAPE_OUTLINE_ICONS: Record<ShapeOutline, ReturnType<typeof icon>> = {
+  none: icon(
+    <>
+      <path d={SQUARE} fill="#fff" stroke="#9aa4b0" />
+      {SLASH}
+    </>,
+  ),
+  solid: icon(<path d={WAVE} stroke={BLUE} strokeWidth={1.8} />),
+  crayon: icon(<path d={WAVE} stroke="#c42b1c" strokeWidth={2.4} strokeDasharray="0.9 0.6" />),
+  marker: icon(<path d={WAVE} stroke={BLUE} strokeWidth={3} strokeLinecap="square" opacity={0.55} />),
+  oil: icon(
+    <>
+      <path d={WAVE} stroke={WOOD} strokeWidth={3} opacity={0.6} />
+      <path d={WAVE} stroke={WOOD_DARK} strokeWidth={0.8} />
+    </>,
+  ),
+  'natural-pencil': icon(<path d={WAVE} stroke={STEEL} strokeWidth={1.1} strokeDasharray="2 0.6" />),
+  watercolor: icon(<path d={WAVE} stroke="#2b9bc4" strokeWidth={3.6} opacity={0.4} />),
+};
+
+export const SHAPE_FILL_ICONS: Record<ShapeFill, ReturnType<typeof icon>> = {
+  none: icon(
+    <>
+      <path d={SQUARE} fill="#fff" stroke={INK} />
+      {SLASH}
+    </>,
+  ),
+  solid: icon(<path d={SQUARE} fill="#7db3f0" stroke={INK} />),
+  crayon: icon(
+    <>
+      <path d={SQUARE} fill="#fff" />
+      <g fill="#c42b1c">
+        {CRAYON_GRAIN.map(([x, y], i) => (
+          <rect key={i} x={(x as number) - 0.55} y={(y as number) - 0.55} width={1.1} height={1.1} />
+        ))}
+      </g>
+      <path d={SQUARE} stroke={INK} />
+    </>,
+  ),
+  marker: icon(
+    <>
+      <path d={SQUARE} fill="#fff" />
+      <path d="M3 3h10v5H3zM3 7h10v6H3z" fill={BLUE} fillOpacity={0.4} />
+      <path d={SQUARE} stroke={INK} />
+    </>,
+  ),
+  oil: icon(
+    <>
+      <path d={SQUARE} fill="#fff" />
+      <path d="M3 4.5h10M3 8h10M3 11.5h10" stroke={WOOD} strokeWidth={1.6} strokeLinecap="butt" opacity={0.8} />
+      <path d="M3 6.2h10M3 9.8h10" stroke={WOOD} strokeWidth={1.4} strokeLinecap="butt" opacity={0.45} />
+      <path d={SQUARE} stroke={INK} />
+    </>,
+  ),
+  'natural-pencil': icon(
+    <>
+      <path d={SQUARE} fill="#fff" />
+      <path d="M3 7l4-4M3 11l8-8M4 13l9-9M8 13l5-5M12 13l1-1" stroke={STEEL} strokeWidth={0.8} />
+      <path d={SQUARE} stroke={INK} />
+    </>,
+  ),
+  watercolor: icon(
+    <>
+      <path d={SQUARE} fill="#7db3f0" fillOpacity={0.3} />
+      <path d="M4 4h8v8H4z" stroke={BLUE} strokeWidth={1.6} opacity={0.45} />
+      <path d={SQUARE} stroke={INK} />
+    </>,
+  ),
+};

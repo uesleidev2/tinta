@@ -12,8 +12,11 @@ import { RemoteRegions, SelectionLayer, ShapeHandles } from './Overlays.js';
 import { TextEditor } from './TextEditor.js';
 import { CanvasContextMenu } from './CanvasContextMenu.js';
 import { LayersPanel } from './LayersPanel.js';
+import { Rulers } from './Rulers.js';
+import { ThumbnailWindow } from './ThumbnailWindow.js';
 import { TextBar } from '../ribbon/TextGroup.js';
 import { useT } from '../../i18n/runtime.js';
+import * as actions from '../../editor/actions.js';
 
 const LAYERS_PANEL_ROOM = 150;
 
@@ -48,6 +51,8 @@ export function Workspace() {
   const showGrid = useApp((s) => s.showGrid);
   const classic = useApp((s) => s.uiStyle) === 'classic';
   const layersOpen = useApp((s) => s.layersOpen);
+  const showRulers = useApp((s) => s.showRulers);
+  const showThumbnail = useApp((s) => s.showThumbnail);
   const task = useApp((s) => s.backgroundTask);
   const t = useT();
   const pan = useRef<Pan | null>(null);
@@ -195,7 +200,7 @@ export function Workspace() {
 
   const onWorkspacePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (frame.current?.contains(e.target as Node)) return;
-    if ((e.target as HTMLElement).closest('.side-sliders, .notices, .canvas-handle, .layers-panel, .text-bar')) return;
+    if ((e.target as HTMLElement).closest('.side-sliders, .notices, .canvas-handle, .layers-panel, .text-bar, .thumbnail-window')) return;
     editor.finishTool();
   };
 
@@ -208,7 +213,22 @@ export function Workspace() {
     : `${PAD_Y}px ${PAD_X + right}px ${PAD_Y}px ${slidersVisible ? PAD_LEFT_SLIDERS : PAD_X}px`;
 
   return (
-    <div className="workspace-wrap">
+    <div
+      className="workspace-wrap"
+      data-rulers={showRulers ? 'on' : undefined}
+      onDragOver={(e) => {
+        if (![...e.dataTransfer.items].some((item) => item.kind === 'file' && item.type.startsWith('image/'))) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }}
+      onDrop={(e) => {
+        const file = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
+        if (!file) return;
+        e.preventDefault();
+        void actions.pasteImage(editor, t, file);
+      }}
+    >
+      {showRulers && <Rulers scroller={scroller} frame={frame} />}
       <div
         ref={scroller}
         className="workspace"
@@ -269,6 +289,7 @@ export function Workspace() {
       {!classic && <SideSliders />}
       <CanvasContextMenu at={menuAt} onClose={() => setMenuAt(null)} />
       <LayersPanel />
+      {showThumbnail && <ThumbnailWindow scroller={scroller} frame={frame} />}
       {!classic && <TextBar />}
       {task && (
         <div className="task-progress" role="status">

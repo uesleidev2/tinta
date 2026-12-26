@@ -12,16 +12,22 @@ interface ComboBoxProps<T extends string | number> {
   optionStyle?: (option: T) => CSSProperties;
   inputStyle?: CSSProperties;
   className?: string;
+  /** Called each time the list opens (e.g. to load more options). */
+  onOpen?: () => void;
 }
 
 /** Editable combo box with a styled drop-down list (the font and size boxes of Paint's text toolbar). */
-export function ComboBox<T extends string | number>({ label, value, options, onChange, parse, optionStyle, inputStyle, className }: ComboBoxProps<T>) {
+export function ComboBox<T extends string | number>({ label, value, options, onChange, parse, optionStyle, inputStyle, className, onOpen }: ComboBoxProps<T>) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState(String(value));
   const [active, setActive] = useState(-1);
   useEffect(() => setText(String(value)), [value]);
+  useEffect(() => {
+    if (open) onOpen?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const i = options.indexOf(value);

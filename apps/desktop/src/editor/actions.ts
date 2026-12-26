@@ -1,34 +1,54 @@
-import { blobToBase64, surfaceToBlob } from '@tinta/drawing-engine';
+import { blobToBase64, browserSurfaces, getContext, surfaceToBlob } from '@tinta/drawing-engine';
 import { createId, createLogger, MAX_CANVAS_AREA, MAX_CANVAS_DIMENSION, type Asset, type AssetMime } from '@tinta/shared';
 import type { Translate } from '../i18n/index.js';
 import { getApp, pushNotice, setApp, SIZE_RANGE, sizeKeyFor } from '../state/store.js';
 import type { Editor } from './editor.js';
+import { encodeBmp, encodeGif, encodeTiff } from './encoders.js';
+import { addRecent, ensurePermission, readRecent, removeRecent, type RecentFile } from './recent.js';
+import { noteOpened, openNative, pickImage, saveNative } from '../platform/files.js';
+import { isNative } from '../platform/native.js';
 
 const log = createLogger('actions');
 
-export type ExportFormat = 'png' | 'jpeg' | 'webp';
+export type ExportFormat = 'png' | 'jpeg' | 'bmp' | 'gif' | 'tiff' | 'webp';
 
-const FORMAT: Record<ExportFormat, { mime: string; ext: string }> = {
-  png: { mime: 'image/png', ext: 'png' },
-  jpeg: { mime: 'image/jpeg', ext: 'jpg' },
-  webp: { mime: 'image/webp', ext: 'webp' },
+/** Formats Paint offers in Save as, in its order. `opaque` formats are flattened onto white like Paint does. */
+export const FORMAT: Record<ExportFormat, { mime: string; ext: string; opaque: boolean }> = {
+  png: { mime: 'image/png', ext: 'png', opaque: false },
+  jpeg: { mime: 'image/jpeg', ext: 'jpg', opaque: true },
+  bmp: { mime: 'image/bmp', ext: 'bmp', opaque: true },
+  gif: { mime: 'image/gif', ext: 'gif', opaque: true },
+  tiff: { mime: 'image/tiff', ext: 'tif', opaque: false },
+  webp: { mime: 'image/webp', ext: 'webp', opaque: false },
 };
+
+export const EXPORT_FORMATS = Object.keys(FORMAT) as ExportFormat[];
+
+/** The export format for a file name's extension, if it is one Tinta can write. */
+export function formatForName(name: string): ExportFormat | null {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  if (ext === 'jpeg' || ext === 'jpe' || ext === 'jfif') return 'jpeg';
+  if (ext === 'tiff') return 'tiff';
+  return EXPORT_FORMATS.find((format) => FORMAT[format].ext === ext) ?? null;
+}
 
 const ASSET_MIMES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp'];
 
-interface FileHandleLike {
-  name: string;
-  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+interface PickerType {
+  description: string;
+  accept: Record<string, string[]>;
 }
 
-interface SaveFilePickerWindow {
-  showSaveFilePicker?: (options: {
-    suggestedName: string;
-    types: Array<{ description: string; accept: Record<string, string[]> }>;
-  }) => Promise<FileHandleLike>;
+interface FilePickerWindow {
+  showSaveFilePicker?: (options: { suggestedName: string; types: PickerType[] }) => Promise<FileSystemFileHandle>;
+  showOpenFilePicker?: (options: { types: PickerType[]; excludeAcceptAllOption?: boolean }) => Promise<FileSystemFileHandle[]>;
 }
 
-let saveHandle: FileHandleLike | null = null;
+const OPEN_TYPES: PickerType[] = [
+  { description: 'Images', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.jfif', '.bmp', '.dib', '.gif', '.webp', '.ico', '.avif'] } },
+];
+
+let saveHandle: FileSystemFileHandle | null = null;
 let internalClipboard: Blob | null = null;
 
 function fileStem(): string {
@@ -41,6 +61,7 @@ function isAbort(error: unknown): boolean {
 }
 
 export function pickFile(accept: string): Promise<File | null> {
+  if (isNative()) return pickImage();
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -51,11 +72,27 @@ export function pickFile(accept: string): Promise<File | null> {
   });
 }
 
-async function renderBlob(editor: Editor, format: ExportFormat): Promise<Blob> {
+/** The flattened picture encoded as `format` (what Save, Share and the desktop app write). */
+export async function exportBlob(editor: Editor, format: ExportFormat): Promise<Blob> {
   editor.finishTool();
   await editor.doc.idle();
-  return surfaceToBlob(editor.doc.surface, FORMAT[format].mime, format === 'png' ? undefined : 0.92);
+  const doc = editor.doc;
+  const spec = FORMAT[format];
+  if (format === 'png' || format === 'webp') return surfaceToBlob(doc.surface, spec.mime, format === 'png' ? undefined : 0.92);
+  const flat = browserSurfaces.create(doc.width, doc.height);
+  const ctx = getContext(flat);
+  if (spec.opaque) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, doc.width, doc.height);
+  }
+  ctx.drawImage(doc.surface, 0, 0);
+  if (format === 'jpeg') return surfaceToBlob(flat, spec.mime, 0.92);
+  const image = ctx.getImageData(0, 0, doc.width, doc.height);
+  if (format === 'bmp') return encodeBmp(image);
+  if (format === 'gif') return encodeGif(image);
+  return encodeTiff(image);
 }
+
 
 function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
@@ -67,25 +104,35 @@ function download(blob: Blob, name: string): void {
 }
 
 /** Save: reuse the file chosen earlier when the browser supports it, otherwise download. */
-export async function save(editor: Editor, t: Translate, format: ExportFormat = 'png', forceNew = false): Promise<void> {
-  const blob = await renderBlob(editor, format);
-  const { ext, mime } = FORMAT[format];
-  const picker = (window as SaveFilePickerWindow).showSaveFilePicker;
+/**
+ * Save: like Paint, writes the file that was opened or saved before in its own format; Save as (`forceNew`) or a
+ * new picture asks where to save. Without the File System Access API it downloads.
+ */
+export async function save(editor: Editor, t: Translate, format?: ExportFormat, forceNew = false): Promise<void> {
+  if (isNative()) return void (await saveNative(editor, t, format, forceNew));
+  if (!getApp().fileName) saveHandle = null;
+  const chosen = format ?? formatForName(getApp().fileName ?? '') ?? 'png';
+  const blob = await exportBlob(editor, chosen);
+  const { ext, mime } = FORMAT[chosen];
+  const picker = (window as FilePickerWindow).showSaveFilePicker;
   try {
     if (picker) {
-      if (!saveHandle || forceNew || !saveHandle.name.toLowerCase().endsWith('.' + ext)) {
+      if (!saveHandle || forceNew || formatForName(saveHandle.name) !== chosen) {
         saveHandle = await picker({ suggestedName: `${fileStem()}.${ext}`, types: [{ description: ext.toUpperCase(), accept: { [mime]: ['.' + ext] } }] });
+      } else if (!(await ensurePermission(saveHandle, 'readwrite'))) {
+        return;
       }
       const writable = await saveHandle.createWritable();
       await writable.write(blob);
       await writable.close();
-      setApp({ fileName: saveHandle.name });
+      setApp({ fileName: saveHandle.name, fileInfo: { size: blob.size, saved: Date.now() } });
+      void addRecent({ name: saveHandle.name, handle: saveHandle });
       pushNotice('success', t('notice.saved', { name: saveHandle.name }), 2500);
       return;
     }
     const name = `${fileStem()}.${ext}`;
     download(blob, name);
-    setApp({ fileName: name });
+    setApp({ fileName: name, fileInfo: { size: blob.size, saved: Date.now() } });
   } catch (error) {
     if (isAbort(error)) return;
     log.error('save failed', error);
@@ -94,7 +141,7 @@ export async function save(editor: Editor, t: Translate, format: ExportFormat = 
 }
 
 export async function share(editor: Editor): Promise<void> {
-  const blob = await renderBlob(editor, 'png');
+  const blob = await exportBlob(editor, 'png');
   const file = new File([blob], `${fileStem()}.png`, { type: 'image/png' });
   try {
     await navigator.share({ files: [file], title: fileStem() });
@@ -139,21 +186,59 @@ async function assetFrom(blob: Blob, bitmap: ImageBitmap): Promise<Asset> {
   return { id: createId(), mime: source.type as AssetMime, width: bitmap.width, height: bitmap.height, data: await blobToBase64(source) };
 }
 
-/** Open: replace the canvas with the image (as undoable ops, shared with the room). */
-export async function openImage(editor: Editor, t: Translate, file: File): Promise<void> {
+/** Open: replace the canvas with the image (as undoable ops, shared with the room). False when it can't be read. */
+export async function openImage(editor: Editor, t: Translate, file: File): Promise<boolean> {
   const bitmap = await decodeImage(file, t);
-  if (!bitmap) return;
+  if (!bitmap) return false;
   try {
     const asset = await assetFrom(file, bitmap);
     editor.tool.cancel();
     editor.newDocument(bitmap.width, bitmap.height);
     await editor.shareAsset(asset);
     editor.submit({ kind: 'image', asset: asset.id, rect: { x: 0, y: 0, width: bitmap.width, height: bitmap.height }, rotation: 0, flipX: false, flipY: false, transparentColor: null });
-    setApp({ fileName: file.name });
+    setApp({ fileName: file.name, fileInfo: { size: file.size, saved: file.lastModified } });
     saveHandle = null;
+    noteOpened(editor, file);
+    return true;
   } finally {
     bitmap.close();
   }
+}
+
+/** File > Open: picks an image (keeping its handle so Save writes it back and Recent can reopen it). */
+export async function openFile(editor: Editor, t: Translate): Promise<void> {
+  if (isNative()) return openNative(editor, t);
+  const picker = (window as FilePickerWindow).showOpenFilePicker;
+  if (!picker) {
+    const file = await pickFile('image/*');
+    if (file) await openImage(editor, t, file);
+    return;
+  }
+  let handle: FileSystemFileHandle | undefined;
+  try {
+    [handle] = await picker({ types: OPEN_TYPES });
+  } catch (error) {
+    if (isAbort(error)) return;
+    throw error;
+  }
+  if (!handle) return;
+  const file = await handle.getFile();
+  if (!(await openImage(editor, t, file))) return;
+  saveHandle = formatForName(file.name) ? handle : null;
+  void addRecent({ name: file.name, handle });
+}
+
+/** Reopens a file from the Recent list; forgets it when it is gone or access is refused. */
+export async function openRecent(editor: Editor, t: Translate, entry: RecentFile): Promise<void> {
+  const file = await readRecent(entry);
+  if (!file) {
+    pushNotice('error', t('notice.recentMissing', { name: entry.name }));
+    void removeRecent(entry.id);
+    return;
+  }
+  if (!(await openImage(editor, t, file))) return;
+  saveHandle = entry.handle && formatForName(file.name) ? entry.handle : null;
+  void addRecent({ name: entry.name, ...(entry.handle ? { handle: entry.handle } : {}), ...(entry.path ? { path: entry.path } : {}) });
 }
 
 /** Paste/import: place the image as a floating selection at the top-left of the visible canvas. */

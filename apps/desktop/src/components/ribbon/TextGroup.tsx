@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 import { MAX_FONT_SIZE } from '@tinta/shared';
 import { useT } from '../../i18n/runtime.js';
 import { getApp, setApp, useApp, type TextSettings } from '../../state/store.js';
@@ -5,6 +6,40 @@ import { ComboBox } from '../../ui/ComboBox.js';
 
 export const FONTS = ['Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Comic Sans MS', 'Consolas', 'Courier New', 'Georgia', 'Impact', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'] as const;
 export const FONT_SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72, 96, 144] as const;
+
+interface LocalFontsWindow {
+  queryLocalFonts?: () => Promise<Array<{ family: string }>>;
+}
+
+let installedFonts: readonly string[] = FONTS;
+let fontsRequested = false;
+const fontListeners = new Set<() => void>();
+
+/** Asks the browser for every installed font family once (Chromium's Local Font Access); keeps the defaults otherwise. */
+function loadInstalledFonts(): void {
+  const query = (window as LocalFontsWindow).queryLocalFonts;
+  if (fontsRequested || !query) return;
+  fontsRequested = true;
+  query()
+    .then((fonts) => {
+      const families = [...new Set([...FONTS, ...fonts.map((f) => f.family)])].sort((a, b) => a.localeCompare(b));
+      if (families.length > FONTS.length) {
+        installedFonts = families;
+        for (const listener of fontListeners) listener();
+      }
+    })
+    .catch(() => undefined);
+}
+
+function useInstalledFonts(): readonly string[] {
+  return useSyncExternalStore(
+    (listener) => {
+      fontListeners.add(listener);
+      return () => fontListeners.delete(listener);
+    },
+    () => installedFonts,
+  );
+}
 
 export function updateText(patch: Partial<TextSettings>): void {
   setApp({ text: { ...getApp().text, ...patch } });
@@ -19,7 +54,8 @@ export function parseFontSize(text: string): number | null {
 export function FontBoxes({ className }: { className?: string }) {
   const t = useT();
   const text = useApp((s) => s.text);
-  const fonts: readonly string[] = FONTS.includes(text.fontFamily as (typeof FONTS)[number]) ? FONTS : [text.fontFamily, ...FONTS];
+  const installed = useInstalledFonts();
+  const fonts: readonly string[] = installed.includes(text.fontFamily) ? installed : [text.fontFamily, ...installed];
   return (
     <>
       <ComboBox
@@ -28,6 +64,8 @@ export function FontBoxes({ className }: { className?: string }) {
         value={text.fontFamily}
         options={fonts}
         onChange={(fontFamily) => updateText({ fontFamily })}
+        parse={(typed) => fonts.find((f) => f.toLowerCase() === typed.toLowerCase()) ?? null}
+        onOpen={loadInstalledFonts}
         optionStyle={(f) => ({ fontFamily: f })}
         inputStyle={{ fontFamily: text.fontFamily }}
       />

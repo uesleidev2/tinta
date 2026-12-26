@@ -1,4 +1,5 @@
 import { setApp, useApp } from '../../state/store.js';
+import { AdjustDialog } from '../adjust/AdjustDialog.js';
 import { ConfirmNewDialog } from './ConfirmNewDialog.js';
 import { EditColorsDialog } from './EditColorsDialog.js';
 import { JoinDialog } from './JoinDialog.js';
@@ -19,6 +20,8 @@ export function Dialogs() {
       return <ConfirmNewDialog onClose={close} />;
     case 'join':
       return <JoinDialog code={dialog.code} onClose={close} />;
+    case 'adjust':
+      return <AdjustDialog key={dialog.effect} effect={dialog.effect} onClose={close} />;
     default:
       return null;
   }

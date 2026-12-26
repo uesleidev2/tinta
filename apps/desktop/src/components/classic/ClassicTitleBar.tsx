@@ -17,14 +17,14 @@ export function ClassicTitleBar() {
   const title = `${fileName ?? t('untitled')} - Tinta${roomCode ? ` (${formatRoomCode(roomCode)})` : ''}`;
   return (
     <header className="cl-title">
-      <img className="cl-title__logo" src="/tinta.svg" alt="" width={16} height={16} />
+      <img className="cl-title__logo" src={`${import.meta.env.BASE_URL}tinta.svg`} alt="" width={16} height={16} />
       <div className="cl-title__qat" role="toolbar" aria-label={t('qa.save')}>
         <SmallButton
           iconOnly
           label={t('qa.save')}
           tooltip={t('qa.save') + ' (Ctrl+S)'}
           icon={<SaveIcon />}
-          onClick={() => actions.save(editor, t, 'png').catch((e: unknown) => pushNotice('error', e instanceof Error ? e.message : String(e)))}
+          onClick={() => actions.save(editor, t).catch((e: unknown) => pushNotice('error', e instanceof Error ? e.message : String(e)))}
         />
         <SmallButton iconOnly label={t('qa.undo')} tooltip={t('qa.undo') + ' (Ctrl+Z)'} icon={<UndoIcon />} disabled={!canUndo} onClick={() => editor.undo()} />
         <SmallButton iconOnly label={t('qa.redo')} tooltip={t('qa.redo') + ' (Ctrl+Y)'} icon={<RedoIcon />} disabled={!canRedo} onClick={() => editor.redo()} />

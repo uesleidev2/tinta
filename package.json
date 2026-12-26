@@ -13,7 +13,11 @@
     "start": "node apps/server/dist/index.js",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "build:pages": "node scripts/pages.mjs build",
+    "preview:pages": "node scripts/pages.mjs serve",
+    "app:dev": "npm run app:dev -w @tinta/desktop",
+    "app:build": "npm run app:build -w @tinta/desktop"
   },
   "engines": {
     "node": ">=20"

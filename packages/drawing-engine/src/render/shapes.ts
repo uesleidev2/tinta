@@ -1,5 +1,6 @@
 import type { Rect, ShapeKind, ShapeOp } from '@tinta/shared';
 import { inflateRect, pixelRect, pointsBounds, rectFromCorners } from './rect.js';
+import { isTexturedStyle, texturedOutlineReach } from './shape-styles.js';
 
 export type PathCommand =
   | { type: 'move'; x: number; y: number }
@@ -377,6 +378,13 @@ export function getShapeBounds(op: ShapeOp): Rect {
       : shapeBox(op.points);
   if (!base) return { x: 0, y: 0, width: 0, height: 0 };
   const width = shapeLineWidth(op.size);
-  const stroke = op.outline === 'solid' ? (geometry.join === 'miter' ? (width * SHAPE_MITER_LIMIT) / 2 : width / 2) : 0;
+  const stroke =
+    op.outline === 'solid'
+      ? geometry.join === 'miter'
+        ? (width * SHAPE_MITER_LIMIT) / 2
+        : width / 2
+      : isTexturedStyle(op.outline)
+        ? texturedOutlineReach(op.outline, op.size)
+        : 0;
   return pixelRect(inflateRect(base, Math.ceil(stroke) + 2));
 }

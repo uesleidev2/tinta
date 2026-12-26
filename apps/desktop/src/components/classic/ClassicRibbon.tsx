@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BRUSH_KINDS, SHAPE_KINDS, type BrushKind } from '@tinta/shared';
+import { BRUSH_KINDS, SHAPE_FILLS, SHAPE_KINDS, SHAPE_OUTLINES, type BrushKind } from '@tinta/shared';
 import * as actions from '../../editor/actions.js';
 import { toggleFullscreen, zoomBy } from '../../editor/shortcuts.js';
 import { MAX_ZOOM, MIN_ZOOM } from '../../editor/geometry.js';
@@ -14,10 +14,15 @@ import { CollabButton } from '../collab/CollabButton.js';
 import { SIZE_PRESETS } from '../ribbon/SizeButton.js';
 import { BigButton, BigDropdown, BigSplit, CGroup, CheckRow, SmallButton, SmallDropdown } from './parts.js';
 import { FontBoxes, updateText } from '../ribbon/TextGroup.js';
+import { shapeStyleLabel } from '../ribbon/Ribbon.js';
 import { removeBackground } from '../../editor/remove-background.js';
 import { ClassicFileMenu } from './ClassicFileMenu.js';
+import { ClassicGradientIcon, ClassicEffectIcon } from '../adjust/icons.js';
+import { GradientOptions } from '../adjust/GradientOptions.js';
+import { ADJUSTMENTS, EFFECTS, ADJUST_SHORTCUTS, effectLabel, effectName, wandMenu } from '../adjust/menus.js';
+import { openAdjust } from '../../editor/adjust.js';
 
-type Tab = 'home' | 'view' | 'text';
+type Tab = 'home' | 'view' | 'adjust' | 'text';
 
 
 function report(error: unknown): void {
@@ -60,6 +65,8 @@ function ImageGroup() {
   const tool = useApp((s) => s.tool);
   const mode = useApp((s) => s.selectionMode);
   const transparent = useApp((s) => s.transparentSelection);
+  const wandTolerance = useApp((s) => s.wandTolerance);
+  const wandGlobal = useApp((s) => s.wandGlobal);
   const hasSelection = useApp((s) => s.hasSelection);
   const select = () => editor.setTool('select');
   return (
@@ -72,6 +79,7 @@ function ImageGroup() {
         items={[
           { type: 'item', id: 'rect', label: t('select.rectangle'), icon: <I.RectSelectIcon />, checked: mode === 'rectangle' ? true : undefined, onSelect: () => (setApp({ selectionMode: 'rectangle' }), select()) },
           { type: 'item', id: 'free', label: t('select.freeform'), icon: <I.FreeformSelectIcon />, checked: mode === 'free-form' ? true : undefined, onSelect: () => (setApp({ selectionMode: 'free-form' }), select()) },
+          ...wandMenu(t, { selectionMode: mode, wandTolerance, wandGlobal }, select, 'classic'),
           { type: 'separator' },
           { type: 'item', id: 'all', label: t('select.all'), icon: <I.SelectAllIcon />, shortcut: 'Ctrl+A', onSelect: () => actions.selectAll(editor) },
           { type: 'item', id: 'invert', label: t('select.invert'), disabled: !hasSelection || tool !== 'select', onSelect: () => actions.invertSelection(editor) },
@@ -119,10 +127,15 @@ function ToolsGroup() {
   const tool = useApp((s) => s.tool);
   return (
     <CGroup label={t('group.tools')} className="cl-group--tools">
-      <div className="cl-tools">
-        {TOOL_GRID.map(([id, key, , Icon]) => (
+      <div className="cl-tools cl-tools--gradient">
+        {TOOL_GRID.slice(0, 3).map(([id, key, , Icon]) => (
           <SmallButton key={id} iconOnly label={t(key)} icon={<Icon />} selected={tool === id} onClick={() => editor.setTool(id)} />
         ))}
+        <SmallButton iconOnly label={t('tool.gradient')} icon={<ClassicGradientIcon />} selected={tool === 'gradient'} onClick={() => editor.setTool('gradient')} />
+        {TOOL_GRID.slice(3).map(([id, key, , Icon]) => (
+          <SmallButton key={id} iconOnly label={t(key)} icon={<Icon />} selected={tool === id} onClick={() => editor.setTool(id)} />
+        ))}
+        <GradientOptions look="classic" />
       </div>
     </CGroup>
   );
@@ -178,7 +191,7 @@ function ShapesGroup() {
   const shape = useApp((s) => s.shape);
   const outline = useApp((s) => s.shapeOutline);
   const fill = useApp((s) => s.shapeFill);
-  const choice = (id: string, label: string, on: boolean, select: () => void): MenuEntry => ({ type: 'item', id, label, checked: on ? true : undefined, onSelect: select });
+  const choice = (id: string, label: string, icon: React.ReactNode, on: boolean, select: () => void): MenuEntry => ({ type: 'item', id, label, icon, checked: on, onSelect: select });
   return (
     <CGroup label={t('group.shapes')} className="cl-group--shapes">
       <div className="cl-gallery" role="listbox" aria-label={t('group.shapes')}>
@@ -209,19 +222,19 @@ function ShapesGroup() {
           label={t('classic.outline')}
           icon={<I.OutlineIcon />}
           disabled={tool !== 'shape'}
-          items={[
-            choice('none', t('shape.noOutline'), outline === 'none', () => setApp({ shapeOutline: 'none' })),
-            choice('solid', t('shape.solidOutline'), outline === 'solid', () => setApp({ shapeOutline: 'solid' })),
-          ]}
+          items={SHAPE_OUTLINES.map((style) => {
+            const Icon = I.SHAPE_OUTLINE_ICONS[style];
+            return choice(style, shapeStyleLabel(t, style, 'outline'), <Icon />, outline === style, () => setApp({ shapeOutline: style }));
+          })}
         />
         <SmallDropdown
           label={t('classic.fill')}
           icon={<I.ShapeFillIcon />}
           disabled={tool !== 'shape'}
-          items={[
-            choice('none', t('shape.noFill'), fill === 'none', () => setApp({ shapeFill: 'none' })),
-            choice('solid', t('shape.solidFill'), fill === 'solid', () => setApp({ shapeFill: 'solid' })),
-          ]}
+          items={SHAPE_FILLS.map((style) => {
+            const Icon = I.SHAPE_FILL_ICONS[style];
+            return choice(style, shapeStyleLabel(t, style, 'fill'), <Icon />, fill === style, () => setApp({ shapeFill: style }));
+          })}
         />
       </div>
     </CGroup>
@@ -374,11 +387,53 @@ function LayersGroup() {
   );
 }
 
+/** Paint.NET's Adjustments and Effects as an extra ribbon tab, in Windows 10 Paint's layout. */
+function AdjustTab() {
+  const t = useT();
+  const editor = useEditor();
+  const button = (effect: (typeof ADJUSTMENTS)[number]) => {
+    const shortcut = ADJUST_SHORTCUTS[effect];
+    return (
+      <SmallButton
+        key={effect}
+        label={effectLabel(t, effect)}
+        tooltip={shortcut ? `${effectName(t, effect)} (${shortcut})` : effectName(t, effect)}
+        icon={<ClassicEffectIcon effect={effect} />}
+        onClick={() => openAdjust(editor, effect)}
+      />
+    );
+  };
+  const stacks = (effects: readonly (typeof ADJUSTMENTS)[number][]) => {
+    const out: React.ReactNode[] = [];
+    for (let i = 0; i < effects.length; i += 3) {
+      out.push(
+        <div key={i} className="cl-stack">
+          {effects.slice(i, i + 3).map(button)}
+        </div>,
+      );
+    }
+    return out;
+  };
+  return (
+    <>
+      <CGroup label={t('classic.adjustments')} className="cl-group--adjustments">
+        {stacks(ADJUSTMENTS)}
+      </CGroup>
+      <CGroup label={t('classic.effects')} className="cl-group--effects">
+        {stacks(EFFECTS)}
+      </CGroup>
+      <ColorsGroup />
+    </>
+  );
+}
+
 function ViewTab() {
   const t = useT();
   const editor = useEditor();
   const zoom = useApp((s) => s.zoom);
   const showGrid = useApp((s) => s.showGrid);
+  const showRulers = useApp((s) => s.showRulers);
+  const showThumbnail = useApp((s) => s.showThumbnail);
   const showStatusBar = useApp((s) => s.showStatusBar);
   const showCursors = useApp((s) => s.showCursors);
   return (
@@ -390,6 +445,7 @@ function ViewTab() {
       </CGroup>
       <CGroup label={t('classic.showHide')} className="cl-group--show">
         <div className="cl-checks">
+          <CheckRow label={t('view.rulers')} checked={showRulers} onChange={() => setApp({ showRulers: !getApp().showRulers })} />
           <CheckRow label={t('view.gridlines')} checked={showGrid} onChange={() => setApp({ showGrid: !getApp().showGrid })} />
           <CheckRow label={t('view.statusBar')} checked={showStatusBar} onChange={() => setApp({ showStatusBar: !getApp().showStatusBar })} />
           <CheckRow label={t('view.cursors')} checked={showCursors} onChange={() => setApp({ showCursors: !getApp().showCursors })} />
@@ -398,6 +454,9 @@ function ViewTab() {
       <CGroup label={t('classic.display')} className="cl-group--display">
         <BigButton label={t('view.fullscreen')} tooltip={t('view.fullscreen') + ' (F11)'} icon={<I.FullscreenIcon />} onClick={toggleFullscreen} />
         <BigButton label={t('view.fit')} icon={<I.FitIcon />} onClick={() => window.dispatchEvent(new Event('tinta:fit'))} />
+        <div className="cl-checks">
+          <CheckRow label={t('view.thumbnail')} checked={showThumbnail} onChange={() => setApp({ showThumbnail: !getApp().showThumbnail })} />
+        </div>
       </CGroup>
       <CGroup label={t('classic.look')} className="cl-group--look">
         <BigButton label={t('classic.modernLook')} icon={<I.ModernLookIcon />} onClick={() => setApp({ uiStyle: 'modern' })} />
@@ -457,6 +516,7 @@ export function ClassicRibbon() {
   const tabs: Array<[Tab, string]> = [
     ['home', t('classic.home')],
     ['view', t('menu.view')],
+    ['adjust', t('menu.adjustments')],
     ...(textTab ? ([['text', t('classic.text')]] as Array<[Tab, string]>) : []),
   ];
 
@@ -495,6 +555,7 @@ export function ClassicRibbon() {
       <div className="cl-ribbon__body" role="tabpanel" aria-label={tabs.find(([id]) => id === tab)?.[1]}>
         {tab === 'home' && <HomeTab />}
         {tab === 'view' && <ViewTab />}
+        {tab === 'adjust' && <AdjustTab />}
         {tab === 'text' && <TextTab />}
       </div>
       <ClassicFileMenu anchor={fileRef.current} open={fileOpen} onClose={() => setFileOpen(false)} />

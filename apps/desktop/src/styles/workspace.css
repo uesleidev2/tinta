@@ -397,3 +397,120 @@
   height: 0;
   pointer-events: none;
 }
+
+/* Rulers (Ctrl+R) */
+.workspace-wrap[data-rulers] .workspace {
+  top: 20px;
+  left: 20px;
+}
+
+.workspace-wrap[data-rulers] .side-sliders {
+  margin-left: 20px;
+}
+
+.rulers__corner,
+.rulers__top,
+.rulers__left {
+  position: absolute;
+  z-index: 4;
+  background: var(--ruler-bg, var(--ribbon-bg));
+  --ruler-canvas: var(--ruler-strip, rgba(127, 127, 127, 0.12));
+}
+
+.rulers__corner {
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  border-right: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+}
+
+.rulers__top {
+  top: 0;
+  left: 20px;
+  right: 0;
+  width: calc(100% - 20px);
+  height: 20px;
+  border-bottom: 1px solid var(--divider);
+}
+
+.rulers__left {
+  top: 20px;
+  left: 0;
+  bottom: 0;
+  width: 20px;
+  height: calc(100% - 20px);
+  border-right: 1px solid var(--divider);
+}
+
+/* Thumbnail window */
+.thumbnail-window {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  z-index: 6;
+  min-width: 140px;
+  background: var(--flyout-bg);
+  border: 1px solid var(--flyout-border);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--flyout-shadow);
+  overflow: hidden;
+}
+
+.workspace-wrap:has(.layers-panel) .thumbnail-window {
+  right: 164px;
+}
+
+.thumbnail-window__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  font-size: 12px;
+  color: var(--text);
+  border-bottom: 1px solid var(--divider);
+}
+
+.thumbnail-window__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  color: var(--text);
+  border-radius: var(--radius-control);
+}
+
+.thumbnail-window__close:hover {
+  background: var(--control-hover);
+}
+
+.thumbnail-window__body {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  background: var(--mica-workspace);
+}
+
+.thumbnail-window__picture {
+  position: relative;
+  background: repeating-conic-gradient(#d4d4d4 0 25%, #ffffff 0 50%) 0 0 / 10px 10px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+.thumbnail-window__picture canvas {
+  display: block;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.thumbnail-window__view {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 1px solid var(--accent);
+  background: rgba(0, 103, 192, 0.12);
+  pointer-events: none;
+}

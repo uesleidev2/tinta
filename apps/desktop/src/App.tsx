@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Editor } from './editor/editor.js';
 import { installUnloadHandler, roomFromUrl } from './editor/collab.js';
 import { installShortcuts } from './editor/shortcuts.js';
+import { installPlatform } from './platform/index.js';
 import { createTranslator } from './i18n/index.js';
 import { isWindows10, savePrefs } from './state/prefs.js';
 import { getApp, setApp, uiStyleChosen, useApp } from './state/store.js';
@@ -74,6 +75,7 @@ export function App() {
 
   useEffect(() => installShortcuts(editor), [editor]);
   useEffect(() => installUnloadHandler(editor), [editor]);
+  useEffect(() => installPlatform(editor), [editor]);
   useEffect(() => {
     if (uiStyleChosen) return;
     void isWindows10().then((win10) => {

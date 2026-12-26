@@ -293,3 +293,11 @@
   background: var(--accent);
   transition: width 160ms ease-out;
 }
+
+.workspace-wrap[data-rulers] .layers-panel {
+  top: 36px;
+}
+
+.app[data-ui='classic'] .workspace-wrap[data-rulers] .layers-panel {
+  top: 20px;
+}

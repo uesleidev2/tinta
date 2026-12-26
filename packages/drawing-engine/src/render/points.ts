@@ -92,6 +92,44 @@ export function smoothPolyline(points: ArrayLike<number>, out: PointBuffer, step
 }
 
 /**
+ * smoothPolyline for a polyline that only grows: `out` holds the smoothed points that can no longer change
+ * (every point but the final one, which smoothPolyline appends as the last input point).
+ */
+export class StreamingSmoother {
+  readonly out = new PointBuffer();
+  private next = 1;
+  private sx = 0;
+  private sy = 0;
+  private readonly flatten: number;
+
+  constructor(step = 2) {
+    this.flatten = Math.max(1, step);
+  }
+
+  /** Extends `out` with the points made final by the input so far; returns the final point count. */
+  advance(points: ArrayLike<number>): number {
+    const count = points.length >> 1;
+    if (count === 0) return 0;
+    if (this.out.count === 0) {
+      this.sx = points[0] as number;
+      this.sy = points[1] as number;
+      this.out.push(this.sx, this.sy);
+    }
+    for (; this.next < count - 1; this.next++) {
+      const i = this.next;
+      const cx = points[i * 2] as number;
+      const cy = points[i * 2 + 1] as number;
+      const mx = (cx + (points[i * 2 + 2] as number)) / 2;
+      const my = (cy + (points[i * 2 + 3] as number)) / 2;
+      pushQuadratic(this.out, this.flatten, this.sx, this.sy, cx, cy, mx, my);
+      this.sx = mx;
+      this.sy = my;
+    }
+    return this.out.count;
+  }
+}
+
+/**
  * Walks a polyline and calls `visit` at its start and then every `spacing` pixels of travelled distance,
  * so stamps stay evenly spaced however fast the pointer moved.
  */

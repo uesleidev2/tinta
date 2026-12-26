@@ -1,5 +1,5 @@
 import type { ReactElement, SVGProps } from 'react';
-import type { BrushKind, ShapeKind } from '@tinta/shared';
+import type { BrushKind, ShapeFill, ShapeKind, ShapeOutline } from '@tinta/shared';
 
 /*
  * Fluent-style line icons drawn on a 20px grid (30px for the large ribbon buttons).
@@ -484,6 +484,84 @@ export const BRUSH_ICON: Record<BrushKind, ReturnType<typeof svg>> = {
   marker: svg(<path d="M3 13.5c3-5 6-5 7-2.5s4 2.5 7-2.5" strokeWidth={3.4} strokeLinecap="square" opacity={0.6} />),
   'natural-pencil': svg(<path d="M3 14c3-6 6-6 7-3s4 3 7-3" strokeWidth={1.2} strokeDasharray="2.5 0.6" />),
   watercolor: svg(<path d="M3 13.5c3-5 6-5 7-2.5s4 2.5 7-2.5" strokeWidth={4} opacity={0.35} />),
+};
+
+// Shape outline and fill style samples for the Outline and Fill menus
+
+const SWATCH = 'M5.5 3.5h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z';
+const GRAIN = [
+  [5, 5.5], [7.5, 5], [10, 6], [12.5, 5.2], [14.6, 6.4], [6, 8], [8.6, 7.8], [11.2, 8.4], [13.8, 8.6], [5.2, 10.6],
+  [7.4, 10.2], [9.8, 10.8], [12.4, 10.4], [14.8, 11], [6.2, 13], [8.8, 12.8], [11, 13.4], [13.6, 13.2], [5, 15], [7.6, 15.2],
+  [10.2, 14.8], [12.8, 15.4], [14.8, 14.6],
+];
+
+export const SHAPE_OUTLINE_ICON: Record<ShapeOutline, ReturnType<typeof svg>> = {
+  none: svg(
+    <>
+      <path d={SWATCH} opacity={0.45} />
+      <path d="M3.5 16.5l13-13" />
+    </>,
+  ),
+  solid: svg(<path d="M3 14c3-6 6-6 7-3s4 3 7-3" strokeWidth={2} />),
+  crayon: BRUSH_ICON.crayon,
+  marker: BRUSH_ICON.marker,
+  oil: BRUSH_ICON.oil,
+  'natural-pencil': BRUSH_ICON['natural-pencil'],
+  watercolor: BRUSH_ICON.watercolor,
+};
+
+export const SHAPE_FILL_ICON: Record<ShapeFill, ReturnType<typeof svg>> = {
+  none: svg(
+    <>
+      <path d={SWATCH} />
+      <path d="M4 16l12-12" />
+    </>,
+  ),
+  solid: svg(<path d={SWATCH} fill="currentColor" fillOpacity={0.55} />),
+  crayon: svg(
+    <>
+      <g fill="currentColor" stroke="none" opacity={0.75}>
+        {GRAIN.map(([x, y], i) => (
+          <rect key={i} x={(x as number) - 0.6} y={(y as number) - 0.6} width={1.2} height={1.2} />
+        ))}
+      </g>
+      <path d={SWATCH} />
+    </>,
+  ),
+  marker: svg(
+    <>
+      <g fill="currentColor" stroke="none" fillOpacity={0.3}>
+        <path d="M4 5.5a1.5 1.5 0 0 1 1.5-1.5h9a1.5 1.5 0 0 1 1.5 1.5V10H4z" />
+        <path d="M4 8.5h12v6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5z" />
+      </g>
+      <path d={SWATCH} />
+    </>,
+  ),
+  oil: svg(
+    <>
+      <g strokeLinecap="butt">
+        <path d="M4 6h12" strokeWidth={1.4} opacity={0.7} />
+        <path d="M4 8h12" strokeWidth={1.2} opacity={0.45} />
+        <path d="M4 10h12" strokeWidth={1.4} opacity={0.8} />
+        <path d="M4 12h12" strokeWidth={1.2} opacity={0.5} />
+        <path d="M4 14h12" strokeWidth={1.4} opacity={0.7} />
+      </g>
+      <path d={SWATCH} />
+    </>,
+  ),
+  'natural-pencil': svg(
+    <>
+      <path d="M4 8.5L8.5 4M4 12.5L12.5 4M5 15.5L15.5 5M8.5 16L16 8.5M12.5 16l3.5-3.5" strokeWidth={0.8} opacity={0.8} />
+      <path d={SWATCH} />
+    </>,
+  ),
+  watercolor: svg(
+    <>
+      <path d={SWATCH} fill="currentColor" fillOpacity={0.15} stroke="none" />
+      <path d="M6 5h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" strokeWidth={1.6} opacity={0.35} />
+      <path d={SWATCH} />
+    </>,
+  ),
 };
 
 // Shape gallery glyphs (20px)

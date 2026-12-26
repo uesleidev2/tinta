@@ -1,6 +1,8 @@
 import type { DrawOp } from '@tinta/shared';
+import { renderAdjust } from './adjust.js';
 import { renderAlphaMask } from './alpha-mask.js';
 import { renderFill } from './fill.js';
+import { renderGradient } from './gradient.js';
 import { renderImage } from './image.js';
 import { renderEraseRegion } from './region.js';
 import { renderSelection } from './selection.js';
@@ -37,6 +39,12 @@ export function renderOp(ctx: Context2D, op: DrawOp, env: RenderEnv): void {
         break;
       case 'alpha-mask':
         renderAlphaMask(ctx, op, env);
+        break;
+      case 'adjust':
+        renderAdjust(ctx, op);
+        break;
+      case 'gradient':
+        renderGradient(ctx, op);
         break;
     }
   } finally {

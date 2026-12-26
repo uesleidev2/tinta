@@ -6,6 +6,8 @@ export interface SelectionView {
   rect: Rect;
   /** Free-form outline (document pixels, flat) when the selection is not rectangular. */
   outline: number[] | null;
+  /** Separate outlines to draw instead of `outline` (magic wand regions, inverted selections). */
+  contours?: number[][] | null;
   floating: boolean;
 }
 

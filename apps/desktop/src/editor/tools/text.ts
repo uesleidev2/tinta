@@ -1,4 +1,5 @@
-import { createId, type Rect, type TextOp } from '@tinta/shared';
+import { blobToBase64, browserSurfaces, getContext, getOpBounds, renderOp, surfaceToBlob } from '@tinta/drawing-engine';
+import { createId, createLogger, type Asset, type Rect, type TextOp } from '@tinta/shared';
 import { getApp } from '../../state/store.js';
 import type { Editor } from '../editor.js';
 import { getInteraction, setInteraction } from '../interaction.js';
@@ -6,6 +7,7 @@ import { normalizeRect, rectContains } from '../geometry.js';
 import { cursors } from './cursors.js';
 import type { Tool, ToolPointer } from './tool.js';
 
+const log = createLogger('text');
 const PREVIEW_INTERVAL_MS = 120;
 const MIN_DRAG = 4;
 
@@ -147,9 +149,44 @@ export class TextTool implements Tool {
     const box = getInteraction().textBox;
     if (!box) return;
     const op = this.buildOp();
-    if (op && op.text.trim().length > 0) this.editor.submit(op, { id: box.id });
+    if (op && op.text.trim().length > 0) void this.commitPixels(op, box.id);
     else this.editor.session.sendPreview({ type: 'end', id: box.id });
     this.close();
+  }
+
+  /**
+   * Text is rasterized here and shared as an image, so people who lack the font (or render text differently)
+   * still get exactly the same pixels.
+   */
+  private async commitPixels(op: TextOp, id: string): Promise<void> {
+    const doc = this.editor.doc;
+    const env = doc.renderEnv;
+    const bounds = getOpBounds(op);
+    const x0 = Math.max(0, Math.floor(bounds?.x ?? 0));
+    const y0 = Math.max(0, Math.floor(bounds?.y ?? 0));
+    const x1 = Math.min(doc.width, Math.ceil(bounds ? bounds.x + bounds.width : 0));
+    const y1 = Math.min(doc.height, Math.ceil(bounds ? bounds.y + bounds.height : 0));
+    if (x1 <= x0 || y1 <= y0) {
+      this.editor.session.sendPreview({ type: 'end', id });
+      return;
+    }
+    const rect: Rect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    const surface = browserSurfaces.create(rect.width, rect.height);
+    const ctx = getContext(surface);
+    ctx.translate(-rect.x, -rect.y);
+    renderOp(ctx, op, env);
+    const drawer = (target: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => target.drawImage(surface, rect.x, rect.y);
+    this.editor.overlay.addPending(id, drawer);
+    try {
+      const asset: Asset = { id: createId(), mime: 'image/png', width: rect.width, height: rect.height, data: await blobToBase64(await surfaceToBlob(surface, 'image/png')) };
+      await this.editor.shareAsset(asset);
+      this.editor.overlay.settle([id]);
+      this.editor.submit({ kind: 'image', asset: asset.id, rect, rotation: 0, flipX: false, flipY: false, transparentColor: null }, { id, pending: drawer });
+    } catch (error) {
+      log.error('text commit failed', error);
+      this.editor.overlay.settle([id]);
+      this.editor.submit(op, { id });
+    }
   }
 
   private close(): void {

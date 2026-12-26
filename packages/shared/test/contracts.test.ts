@@ -11,6 +11,8 @@ import {
   sanitizeName,
   ROOM_CODE_LENGTH,
   MAX_CANVAS_DIMENSION,
+  SHAPE_FILLS,
+  SHAPE_OUTLINES,
 } from '../src/index.js';
 
 const stroke = { kind: 'stroke', tool: 'brush', brush: 'brush', color: '#112233', size: 4, opacity: 1, seed: 7, points: [0, 0, 5, 5] };
@@ -58,6 +60,21 @@ describe('op validation', () => {
     expect(isDocumentOp({ kind: 'resize-canvas', width: MAX_CANVAS_DIMENSION + 1, height: 10, offsetX: 0, offsetY: 0, background: '#ffffff' })).toBe(false);
     expect(isDocumentOp({ kind: 'selection', source: { x: 0, y: 0, width: 1, height: 1 }, mask: null, target: { x: 0, y: 0, width: 1, height: 1 }, rotation: 45, flipX: false, flipY: false, vacateColor: null, transparentColor: null })).toBe(false);
     expect(isDocumentOp({ kind: 'explode' })).toBe(false);
+  });
+
+  it('validates shape outline and fill styles and the optional seed', () => {
+    const shape = { kind: 'shape', shape: 'oval', points: [0, 0, 40, 30], outline: 'solid', fill: 'none', outlineColor: '#000000', fillColor: '#ffffff', size: 3, opacity: 1 };
+    for (const style of SHAPE_OUTLINES) expect(isDocumentOp({ ...shape, outline: style, seed: 7 }), style).toBe(true);
+    for (const style of SHAPE_FILLS) expect(isDocumentOp({ ...shape, fill: style, seed: 0xffffffff }), style).toBe(true);
+    expect(SHAPE_OUTLINES).toEqual(['none', 'solid', 'crayon', 'marker', 'oil', 'natural-pencil', 'watercolor']);
+    expect(SHAPE_FILLS).toEqual(SHAPE_OUTLINES);
+    expect(isDocumentOp(shape)).toBe(true);
+    expect(isDocumentOp({ ...shape, outline: 'airbrush' })).toBe(false);
+    expect(isDocumentOp({ ...shape, fill: 'gradient' })).toBe(false);
+    expect(isDocumentOp({ ...shape, seed: -1 })).toBe(false);
+    expect(isDocumentOp({ ...shape, seed: 1.5 })).toBe(false);
+    expect(isDocumentOp({ ...shape, seed: 0x100000000 })).toBe(false);
+    expect(isDocumentOp({ ...shape, seed: '7' })).toBe(false);
   });
 });
 

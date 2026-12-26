@@ -91,6 +91,12 @@ The app runs at `http://localhost:5173`, with the signaling server on port 5174 
 | `npm run test:e2e` | End-to-end tests in Microsoft Edge (Playwright) |
 | `npm run build:pages` | Static build for GitHub Pages (base `/tinta/`, MQTT signaling) into `dist/pages` |
 | `npm run preview:pages` | Serve that build at `http://127.0.0.1:4173/tinta/`, like GitHub Pages |
+| `npm run app:dev` | Windows app (Tauri) on the dev server, with hot reload |
+| `npm run app:build` | Windows installers (NSIS `.exe` and `.msi`) in `apps/desktop/src-tauri/target/release/bundle` |
+
+### Windows app
+
+The Windows app wraps the same web build in a native window with Tauri 2 (Microsoft Edge WebView2): native Open/Save dialogs that write real files, "Open with" from Explorer (without changing your default apps), one window that opens files from later launches, Set as desktop background (Fill/Tile/Center), Print, and a save prompt on close. Building it needs Rust (MSVC) and the Visual Studio C++ build tools; `npm run app:build` produces `Tinta_<version>_x64-setup.exe`, a per-user installer that needs no administrator rights. It is not code-signed, so SmartScreen asks once: **More info → Run anyway** (pt-BR: **Mais informações → Executar assim mesmo**). See [docs/WINDOWS_APP.md](docs/WINDOWS_APP.md).
 
 ### Hosting on GitHub Pages
 

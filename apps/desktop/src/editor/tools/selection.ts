@@ -1,11 +1,13 @@
-import { blobToBase64, browserSurfaces, getContext, surfaceToBlob, type Context2D, type Surface } from '@tinta/drawing-engine';
-import { createId, createLogger, type Asset, type AssetMime, type QuarterTurn, type Rect } from '@tinta/shared';
+import { blobToBase64, browserSurfaces, contoursToPolygon, getContext, limitContours, polygonSpans, surfaceToBlob, type Context2D, type Surface } from '@tinta/drawing-engine';
+import { createId, createLogger, MAX_STROKE_POINTS, type Asset, type AssetMime, type QuarterTurn, type Rect } from '@tinta/shared';
 import { getApp, setApp } from '../../state/store.js';
 import type { Editor } from '../editor.js';
 import { setInteraction } from '../interaction.js';
 import { boundsOf, clampRectTo, normalizeRect, rectContains, resizeRect, roundRect, type HandleId } from '../geometry.js';
+import { submitAdjust } from '../adjust.js';
 import { cursors } from './cursors.js';
 import type { Tool, ToolPointer } from './tool.js';
+import { wandRegion, type WandCombine } from './wand.js';
 
 const log = createLogger('tool:select');
 const HANDLE_HIT_PX = 6;
@@ -62,19 +64,8 @@ function rectPolygon(r: Rect): number[] {
   return [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
 }
 
-function signedArea(points: number[]): number {
-  let area = 0;
-  for (let i = 0; i < points.length; i += 2) {
-    const j = (i + 2) % points.length;
-    area += points[i]! * points[j + 1]! - points[j]! * points[i + 1]!;
-  }
-  return area / 2;
-}
-
-function reversePolygon(points: number[]): number[] {
-  const out: number[] = [];
-  for (let i = points.length - 2; i >= 0; i -= 2) out.push(points[i]!, points[i + 1]!);
-  return out;
+function translatePoints(points: number[], dx: number, dy: number): number[] {
+  return points.map((n, i) => n + (i % 2 === 0 ? dx : dy));
 }
 
 function withoutColor(bitmap: Surface, color: string): Surface {
@@ -92,12 +83,14 @@ function withoutColor(bitmap: Surface, color: string): Surface {
   return out;
 }
 
-/** Rectangle and free-form selection: marquee, lift, move, resize, rotate/flip, delete, clipboard, paste. */
+/** Rectangle, free-form and magic wand selection: marquee, lift, move, resize, rotate/flip, delete, clipboard, paste. */
 export class SelectTool implements Tool {
   readonly id = 'select' as const;
   private selectionId = '';
   private rect: Rect | null = null;
   private mask: number[] | null = null;
+  /** Outlines drawn for a mask made of several contours (magic wand, inverted selection). */
+  private contours: number[][] | null = null;
   private floating: Floating | null = null;
   private drag: Drag | null = null;
   private lasso: number[] = [];
@@ -123,22 +116,29 @@ export class SelectTool implements Tool {
   down(p: ToolPointer): void {
     if (p.button !== 0 && p.button !== 2) return;
     if (p.button === 2 && this.rect && rectContains(this.rect, p.x, p.y)) return;
-    if (this.rect) {
+    const mode = getApp().selectionMode;
+    const wand = mode === 'magic-wand';
+    const combine: WandCombine = wand && this.rect && !this.floating ? (p.shift ? 'add' : p.alt ? 'subtract' : 'replace') : 'replace';
+    if (this.rect && combine === 'replace') {
       const handle = this.hitHandle(p.x, p.y);
       if (handle) {
         this.lift(p.ctrl);
         this.drag = { type: 'handle', handle, lastX: p.x, lastY: p.y };
         return;
       }
-      if (rectContains(this.rect, p.x, p.y)) {
+      if (rectContains(this.rect, p.x, p.y) && (!wand || this.floating || this.maskContains(p.x, p.y))) {
         this.lift(p.ctrl);
         this.drag = { type: 'move', lastX: p.x, lastY: p.y };
         return;
       }
       this.finish();
     }
+    if (wand) {
+      this.wandClick(p.x, p.y, combine);
+      return;
+    }
     this.selectionId = createId();
-    if (getApp().selectionMode === 'free-form') {
+    if (mode === 'free-form') {
       this.lasso = [p.x, p.y];
       this.drag = { type: 'lasso' };
       setInteraction({ lasso: [...this.lasso] });
@@ -281,54 +281,63 @@ export class SelectTool implements Tool {
   }
 
   /**
-   * Selects everything except the current selection: one polygon tracing the canvas edge and then the old
-   * outline in the opposite direction, so it reads as a hole under both even-odd and nonzero filling.
+   * Selects everything except the current selection: the canvas edge plus the old outline(s), joined into one
+   * polygon that reads as a hole under even-odd filling. Inverting twice gives back the original outlines.
    */
   invertSelection(): void {
     if (!this.rect) return;
     const doc = this.editor.doc;
-    const inner = this.mask ?? rectPolygon(roundRect(this.rect));
-    this.finish();
     const outer = [0, 0, doc.width, 0, doc.width, doc.height, 0, doc.height];
-    const hole = signedArea(inner) > 0 ? reversePolygon(inner) : inner;
+    const inner = this.contours ?? [this.mask ?? rectPolygon(roundRect(this.rect))];
+    this.finish();
+    const reverting = inner.length > 1 && inner[0]!.length === outer.length && inner[0]!.every((n, i) => n === outer[i]);
+    const contours = limitContours(reverting ? inner.slice(1) : [outer, ...inner], MAX_STROKE_POINTS);
+    const mask = contoursToPolygon(contours);
     this.selectionId = createId();
-    this.setRect({ x: 0, y: 0, width: doc.width, height: doc.height }, [...outer, 0, 0, ...hole, hole[0]!, hole[1]!]);
+    this.setRect(boundsOf(mask), mask, contours.length > 1 ? contours : null);
   }
 
-  /** Inverts the colors of the selection, or of the whole picture when nothing is selected (Ctrl+Shift+I). */
+  /** Inverts the colors of the selection, or of the whole layer when nothing is selected (Ctrl+Shift+I). */
   async invertColors(): Promise<void> {
-    const doc = this.editor.doc;
-    const hadSelection = this.rect !== null;
-    const rect = this.rect ? roundRect(this.floating ? this.floating.target : this.rect) : { x: 0, y: 0, width: doc.width, height: doc.height };
-    const mask = this.floating ? null : this.mask;
-    this.finish();
-    const area = clampRectTo(rect, doc.width, doc.height);
-    if (!area || area.width < 1 || area.height < 1) return;
-    const out = browserSurfaces.create(area.width, area.height);
-    const ctx = getContext(out);
-    if (mask) {
-      polygonPath(ctx, mask, -area.x, -area.y);
-      ctx.clip('evenodd');
-    }
-    ctx.drawImage(this.editor.activeLayerSurface, -area.x, -area.y);
-    const image = ctx.getImageData(0, 0, area.width, area.height);
-    const d = image.data;
-    for (let i = 0; i < d.length; i += 4) {
-      d[i] = 255 - d[i]!;
-      d[i + 1] = 255 - d[i + 1]!;
-      d[i + 2] = 255 - d[i + 2]!;
-    }
-    ctx.putImageData(image, 0, 0);
-    const asset: Asset = { id: createId(), mime: 'image/png', width: area.width, height: area.height, data: await blobToBase64(await surfaceToBlob(out, 'image/png')) };
-    const drawer = (c: Context2D) => c.drawImage(out, area.x, area.y);
-    const id = createId();
-    this.editor.overlay.addPending(id, drawer);
-    await this.editor.shareAsset(asset);
-    this.editor.submit({ kind: 'image', asset: asset.id, rect: area, rotation: 0, flipX: false, flipY: false, transparentColor: null }, { id, pending: drawer });
-    if (hadSelection) {
+    submitAdjust(this.editor, 'invert', {});
+  }
+
+  /**
+   * The selection for an adjustment or effect: commits a moved or pasted selection first but stays selected
+   * (a dragged outline moves along), so the effect lands where the pixels now are. Null without a selection.
+   */
+  settle(): { rect: Rect; mask: number[] | null; contours: number[][] | null } | null {
+    if (!this.rect) return null;
+    if (this.drag) this.up();
+    const f = this.floating;
+    if (f) {
+      const target = roundRect(f.target);
+      const moved = f.source !== null && f.rotation === 0 && !f.flipX && !f.flipY && target.width === f.source.width && target.height === f.source.height;
+      const dx = moved ? target.x - f.source!.x : 0;
+      const dy = moved ? target.y - f.source!.y : 0;
+      const mask = moved && f.mask ? translatePoints(f.mask, dx, dy) : null;
+      const contours = moved && mask && this.contours ? this.contours.map((c) => translatePoints(c, dx, dy)) : null;
+      this.commitFloating();
+      this.editor.overlay.setLocal(null);
+      const doc = this.editor.doc;
+      const area = clampRectTo(target, doc.width, doc.height);
+      if (!area) {
+        this.clear();
+        return null;
+      }
       this.selectionId = createId();
-      this.setRect(area, mask);
+      this.setRect(area, mask, contours);
     }
+    const region = this.region();
+    return region && { ...region, contours: this.contours };
+  }
+
+  /** Selects a region handed back by another tool (the gradient tool keeps the selection while it is active). */
+  adopt(region: { rect: Rect; mask: number[] | null; contours: number[][] | null } | null): void {
+    if (!region) return;
+    this.finish();
+    this.selectionId = createId();
+    this.setRect(region.rect, region.mask, region.contours);
   }
 
   deleteSelection(): void {
@@ -479,10 +488,31 @@ export class SelectTool implements Tool {
     this.editor.notifyToolStateChanged();
   }
 
-  private setRect(rect: Rect, mask: number[] | null): void {
+  private setRect(rect: Rect, mask: number[] | null, contours: number[][] | null = null): void {
     this.rect = rect;
     this.mask = mask;
+    this.contours = mask ? contours : null;
     this.publish();
+  }
+
+  /** Magic wand click: replaces the selection, or adds to / subtracts from it. */
+  private wandClick(x: number, y: number, combine: WandCombine): void {
+    const current = combine !== 'replace' && this.rect ? (this.mask ?? rectPolygon(roundRect(this.rect))) : null;
+    const region = wandRegion(this.editor, x, y, combine, current);
+    if (!region) {
+      if (combine !== 'replace') this.clear();
+      return;
+    }
+    if (combine === 'replace' || !this.selectionId) this.selectionId = createId();
+    this.setRect(region.rect, region.mask, region.contours);
+  }
+
+  /** Whether the pixel under (x, y) is inside the selection outline (always true for rectangles). */
+  private maskContains(x: number, y: number): boolean {
+    if (!this.mask) return true;
+    let hit = false;
+    polygonSpans(this.mask, { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1 }, () => (hit = true));
+    return hit;
   }
 
   private publish(): void {
@@ -490,16 +520,19 @@ export class SelectTool implements Tool {
     if (!rect) return;
     const f = this.floating;
     let outline: number[] | null = null;
+    let contours: number[][] | null = null;
     if (this.mask && f?.source && f.rotation === 0) {
       const sx = f.target.width / f.source.width;
       const sy = f.target.height / f.source.height;
-      outline = this.mask.map((n, i) =>
-        i % 2 === 0 ? f.target.x + (n - f.source!.x) * sx : f.target.y + (n - f.source!.y) * sy,
-      );
+      const place = (points: number[]) =>
+        points.map((n, i) => (i % 2 === 0 ? f.target.x + (n - f.source!.x) * sx : f.target.y + (n - f.source!.y) * sy));
+      outline = place(this.mask);
+      contours = this.contours?.map(place) ?? null;
     } else if (this.mask && !f) {
       outline = this.mask;
+      contours = this.contours;
     }
-    setInteraction({ selection: { rect, outline, floating: f !== null } });
+    setInteraction({ selection: { rect, outline, contours, floating: f !== null } });
     setApp({ selectionSize: { width: Math.round(rect.width), height: Math.round(rect.height) }, hasSelection: true });
     this.schedulePreview();
   }
@@ -553,6 +586,7 @@ export class SelectTool implements Tool {
     if (this.rect && this.selectionId) this.editor.session.sendPreview({ type: 'end', id: this.selectionId });
     this.rect = null;
     this.mask = null;
+    this.contours = null;
     this.floating = null;
     this.transparentCache = null;
     this.editor.overlay.setLocal(null);

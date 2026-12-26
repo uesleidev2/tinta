@@ -1,6 +1,8 @@
 import { tr } from '../i18n/runtime.js';
 import { getApp, pushNotice, setApp } from '../state/store.js';
+import type { AdjustEffect } from '@tinta/shared';
 import * as actions from './actions.js';
+import { openAdjust } from './adjust.js';
 import type { Editor } from './editor.js';
 import { nextZoom } from './geometry.js';
 
@@ -27,6 +29,9 @@ export function newDocument(editor: Editor): void {
   if (editor.session.role !== 'solo') setApp({ dialog: { type: 'confirm-new' } });
   else editor.newDocument();
 }
+
+/** Paint.NET's Ctrl+Shift shortcuts for adjustments (Ctrl+Shift+I, invert colors, is Paint's own). */
+const ADJUST_KEYS: Record<string, AdjustEffect> = { l: 'auto-level', g: 'black-and-white', u: 'hue-saturation', p: 'posterize', e: 'sepia' };
 
 function fail(error: unknown): void {
   pushNotice('error', error instanceof Error ? error.message : String(error));
@@ -60,11 +65,10 @@ export function installShortcuts(editor: Editor): () => void {
       if (key === 'z' && !e.shiftKey) return run(() => editor.undo());
       if (key === 'y' || (key === 'z' && e.shiftKey)) return run(() => editor.redo());
       if (key === 'n') return run(() => newDocument(editor));
-      if (key === 'o') return run(async () => {
-        const file = await actions.pickFile('image/*');
-        if (file) await actions.openImage(editor, tr, file);
-      });
-      if (key === 's') return run(() => actions.save(editor, tr, 'png', e.shiftKey));
+      if (key === 'o') return run(() => actions.openFile(editor, tr));
+      if (key === 's') return run(() => actions.save(editor, tr, undefined, e.shiftKey));
+      const effect = e.shiftKey ? ADJUST_KEYS[key] : undefined;
+      if (effect) return run(() => openAdjust(editor, effect));
       if (key === 'p') return run(() => actions.print(editor));
       if (key === 'i' && e.shiftKey) return run(() => actions.invertColors(editor));
       if (key === 'e') return run(() => setApp({ dialog: { type: 'properties' } }));
@@ -74,6 +78,7 @@ export function installShortcuts(editor: Editor): () => void {
       if (key === 'x' && e.shiftKey) return run(() => actions.crop(editor));
       if (key === 'x') return run(() => actions.cut(editor));
       if (key === 'g') return run(() => setApp({ showGrid: !state.showGrid }));
+      if (key === 'r') return run(() => setApp({ showRulers: !state.showRulers }));
       // Paint: Ctrl + numpad plus/minus changes the line width; the main-row keys and Page Up/Down zoom.
       if (e.code === 'NumpadAdd') return run(() => actions.stepSize(1));
       if (e.code === 'NumpadSubtract') return run(() => actions.stepSize(-1));

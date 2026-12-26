@@ -1,0 +1,25 @@
+/* Tools grid with the gradient tool: four columns in both looks. */
+.rb-grid--tools.rb-grid--tools-gradient {
+  grid-template-columns: repeat(4, 40px);
+}
+
+.cl-tools.cl-tools--gradient {
+  grid-template-columns: repeat(4, 22px);
+}
+
+.rb-button--gradient-options,
+.cl-small--gradient-options {
+  position: relative;
+}
+
+.gradient-options__arrow {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  color: var(--text-secondary, currentColor);
+}
+
+.cl-small--gradient-options .gradient-options__arrow {
+  right: 0;
+  bottom: 1px;
+}

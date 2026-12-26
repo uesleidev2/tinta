@@ -20,6 +20,8 @@ export function getOpBounds(op: DrawOp): Rect | null {
       return pixelRect(inflateRect(op.rect, 1));
     case 'image':
     case 'alpha-mask':
+    case 'adjust':
+    case 'gradient':
       return pixelRect(inflateRect(op.rect, 1));
     case 'selection':
       return pixelRect(inflateRect(unionRect(op.source, op.target), 1));

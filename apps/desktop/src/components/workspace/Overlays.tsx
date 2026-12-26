@@ -42,7 +42,7 @@ export function SelectionLayer() {
         <Box rect={selection.rect} zoom={zoom} className={'selection-box' + (selection.outline ? ' selection-box--freeform' : '')}>
           {selection.outline && (
             <svg className="selection-outline" width="100%" height="100%" overflow="visible">
-              <path d={outlinePath(selection.outline, zoom, selection.rect)} />
+              <path d={(selection.contours ?? [selection.outline]).map((c) => outlinePath(c, zoom, selection.rect)).join('')} />
             </svg>
           )}
           <Handles />

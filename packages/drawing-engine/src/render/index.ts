@@ -18,6 +18,9 @@ export { layoutText, wrapText, fontString, textLineHeight, type TextLayout, type
 export { getStrokeBounds, rasterizeStroke, renderColorErasePreview } from './stroke.js';
 export { CoverageMask } from './mask.js';
 export { bresenham } from './pixel-line.js';
-export { polygonSpans } from './region.js';
+export { polygonMask, polygonSpans } from './region.js';
+export { adjustReach, applyAdjust, defaultAdjustParams, renderAdjust } from './adjust.js';
+export { applyGradient, gradientPosition, renderGradient } from './gradient.js';
+export { contoursToPolygon, limitContours, magicWandMask, maskBounds, traceMaskContours, wandThreshold, type MagicWandOptions } from './magic-wand.js';
 export { canvasTransformLayout, orientedSize, placementMatrix, scaleSkewLayout, type Matrix } from './transform.js';
 export { IncrementalStroke } from './stroke-preview.js';

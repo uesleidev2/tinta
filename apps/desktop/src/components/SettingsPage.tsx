@@ -1,4 +1,7 @@
+import { useState } from 'react';
+import { AUTO_SIGNALING, isMqttSignalingUrl } from '@tinta/multiplayer';
 import { MAX_NAME_LENGTH } from '@tinta/shared';
+import { customServer, setCustomServer, signalingUrl, toSignalingUrl } from '../editor/collab.js';
 import { useT } from '../i18n/runtime.js';
 import { setApp, useApp, type ThemePref } from '../state/store.js';
 import { ChevronLeftIcon } from '../ui/icons.js';
@@ -65,6 +68,8 @@ export function SettingsPage() {
           <input className="text-input settings-card__input" type="text" value={name} maxLength={MAX_NAME_LENGTH} onChange={(e) => setApp({ displayName: e.target.value })} />
         </section>
 
+        <CollabSettings />
+
         <section className="settings-card">
           <h2 className="settings-card__title">{t('settings.about')}</h2>
           <p className="settings-card__text">{t('settings.aboutText')}</p>
@@ -72,5 +77,56 @@ export function SettingsPage() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** Signaling backend override (Settings → Collaboration → Custom server). Applies to the next room. */
+function CollabSettings() {
+  const t = useT();
+  const [value, setValue] = useState(customServer);
+  const [active, setActive] = useState(signalingUrl);
+  const invalid = value.trim() !== '' && toSignalingUrl(value) === null;
+  const save = (): void => {
+    if (invalid) return;
+    setCustomServer(value);
+    setActive(signalingUrl());
+  };
+  const status = isMqttSignalingUrl(active)
+    ? t('settings.backendMqtt')
+    : active.startsWith(AUTO_SIGNALING)
+      ? t('settings.backendAuto')
+      : t('settings.backendServer', { server: active });
+  return (
+    <section className="settings-card">
+      <h2 className="settings-card__title">{t('settings.collab')}</h2>
+      <div className="settings-card--row">
+        <label className="settings-card__text" htmlFor="settings-custom-server">
+          {t('settings.customServer')}
+        </label>
+        <input
+          id="settings-custom-server"
+          className="text-input settings-card__input"
+          type="text"
+          inputMode="url"
+          spellCheck={false}
+          autoComplete="off"
+          value={value}
+          placeholder={t('settings.customServerPlaceholder')}
+          aria-invalid={invalid}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') save();
+          }}
+        />
+      </div>
+      {invalid ? (
+        <p className="settings-card__text" role="alert">
+          {t('settings.customServerInvalid')}
+        </p>
+      ) : null}
+      <p className="settings-card__text">{t('settings.customServerHint')}</p>
+      <p className="settings-card__meta">{status}</p>
+    </section>
   );
 }

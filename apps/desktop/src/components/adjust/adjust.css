@@ -1,0 +1,70 @@
+/* Paint.NET effect dialogs: the canvas stays visible behind them for the live preview. */
+.dialog-smoke.adjust-smoke {
+  background: transparent;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 140px 48px 0 0;
+  animation: none;
+}
+
+.dialog.adjust-dialog {
+  width: 380px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.28);
+}
+
+.dialog__title.adjust-dialog__title {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+
+.adjust-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adjust-row__label {
+  font-size: 13px;
+}
+
+.adjust-row__controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adjust-row__controls .adjust-row__slider {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  accent-color: var(--accent, #0067c0);
+}
+
+.adjust-row__controls .adjust-row__number {
+  flex: 0 0 64px;
+  width: 64px;
+  min-width: 0;
+}
+
+.adjust-row__unit {
+  flex: 0 0 18px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.adjust-row__controls .adjust-row__reset {
+  flex: none;
+}
+
+.button.adjust-dialog__reseed {
+  align-self: flex-start;
+}
+
+:root[data-ui='classic'] .dialog-smoke.adjust-smoke {
+  padding-top: 160px;
+}
+
+:root[data-ui='classic'] .adjust-row__label {
+  font-size: 12px;
+}

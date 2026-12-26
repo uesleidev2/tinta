@@ -1,12 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatRoomCode } from '@tinta/shared';
 import * as actions from '../editor/actions.js';
+import { useRecentFiles } from '../editor/recent.js';
 import { leaveRoom } from '../editor/collab.js';
 import { newDocument, toggleFullscreen, zoomBy } from '../editor/shortcuts.js';
 import { useT } from '../i18n/runtime.js';
 import { getApp, pushNotice, setApp, useApp } from '../state/store.js';
 import { useEditor } from '../ui/EditorContext.js';
 import { Menu, type MenuEntry } from '../ui/Menu.js';
+import { isNative, setWallpaper, WALLPAPER_STYLES } from '../platform/index.js';
+import { PrintIcon, WallpaperIcon } from '../platform/icons.js';
 import {
   CopyIcon,
   CutIcon,
@@ -31,19 +34,23 @@ import {
   ZoomOutIcon,
 } from '../ui/icons.js';
 import { CollabButton } from './collab/CollabButton.js';
+import { ADJUSTMENTS, EFFECTS, adjustMenu } from './adjust/menus.js';
 
-type MenuId = 'file' | 'edit' | 'view';
-const ORDER: MenuId[] = ['file', 'edit', 'view'];
+type MenuId = 'file' | 'edit' | 'view' | 'adjust' | 'effects';
+const ORDER: MenuId[] = ['file', 'edit', 'view', 'adjust', 'effects'];
 
 export function MenuRow() {
   const t = useT();
   const editor = useEditor();
   const [open, setOpen] = useState<MenuId | null>(null);
-  const refs = useRef<Record<MenuId, HTMLButtonElement | null>>({ file: null, edit: null, view: null });
+  const refs = useRef<Record<MenuId, HTMLButtonElement | null>>({ file: null, edit: null, view: null, adjust: null, effects: null });
   const canUndo = useApp((s) => s.canUndo);
   const canRedo = useApp((s) => s.canRedo);
   const hasSelection = useApp((s) => s.hasSelection);
   const showGrid = useApp((s) => s.showGrid);
+  const showRulers = useApp((s) => s.showRulers);
+  const recent = useRecentFiles();
+  const showThumbnail = useApp((s) => s.showThumbnail);
   const showStatusBar = useApp((s) => s.showStatusBar);
   const showCursors = useApp((s) => s.showCursors);
   const role = useApp((s) => s.session.role);
@@ -56,10 +63,7 @@ export function MenuRow() {
       .catch((error: unknown) => pushNotice('error', error instanceof Error ? error.message : String(error)));
   };
 
-  const open_ = run(async () => {
-    const file = await actions.pickFile('image/*');
-    if (file) await actions.openImage(editor, t, file);
-  });
+  const open_ = run(() => actions.openFile(editor, t));
   const importFile = run(async () => {
     const file = await actions.pickFile('image/*');
     if (file) await actions.pasteImage(editor, t, file);
@@ -71,12 +75,20 @@ export function MenuRow() {
       { type: 'item', id: 'open', label: t('file.open'), icon: <OpenIcon />, shortcut: 'Ctrl+O', onSelect: open_ },
       {
         type: 'item',
+        id: 'recent',
+        label: t('file.recent'),
+        submenu: recent.length
+          ? recent.map((entry, i) => ({ type: 'item' as const, id: 'recent-' + entry.id, label: `${i + 1}  ${entry.name}`, onSelect: run(() => actions.openRecent(editor, t, entry)) }))
+          : [{ type: 'item' as const, id: 'recent-none', label: t('file.recentEmpty'), disabled: true, onSelect: () => undefined }],
+      },
+      {
+        type: 'item',
         id: 'import',
         label: t('file.import'),
         icon: <ImportIcon />,
         submenu: [{ type: 'item', id: 'import-file', label: t('file.importFromFile'), onSelect: importFile }],
       },
-      { type: 'item', id: 'save', label: t('file.save'), icon: <SaveIcon />, shortcut: 'Ctrl+S', onSelect: run(() => actions.save(editor, t, 'png')) },
+      { type: 'item', id: 'save', label: t('file.save'), icon: <SaveIcon />, shortcut: 'Ctrl+S', onSelect: run(() => actions.save(editor, t)) },
       {
         type: 'item',
         id: 'save-as',
@@ -85,12 +97,32 @@ export function MenuRow() {
         submenu: [
           { type: 'item', id: 'png', label: t('file.saveAsPng'), shortcut: 'Ctrl+Shift+S', onSelect: run(() => actions.save(editor, t, 'png', true)) },
           { type: 'item', id: 'jpg', label: t('file.saveAsJpg'), onSelect: run(() => actions.save(editor, t, 'jpeg', true)) },
+          { type: 'item', id: 'bmp', label: t('file.saveAsBmp'), onSelect: run(() => actions.save(editor, t, 'bmp', true)) },
+          { type: 'item', id: 'gif', label: t('file.saveAsGif'), onSelect: run(() => actions.save(editor, t, 'gif', true)) },
+          { type: 'item', id: 'tiff', label: t('file.saveAsTiff'), onSelect: run(() => actions.save(editor, t, 'tiff', true)) },
           { type: 'item', id: 'webp', label: t('file.saveAsWebp'), onSelect: run(() => actions.save(editor, t, 'webp', true)) },
         ],
       },
+      { type: 'item', id: 'print', label: t('platform.print'), icon: <PrintIcon />, shortcut: 'Ctrl+P', onSelect: run(() => actions.print(editor)) },
       { type: 'separator' },
       ...(canShare
         ? [{ type: 'item' as const, id: 'share', label: t('file.share'), icon: <ShareIcon />, onSelect: run(() => actions.share(editor)) }]
+        : []),
+      ...(isNative()
+        ? [
+            {
+              type: 'item' as const,
+              id: 'wallpaper',
+              label: t('platform.wallpaper'),
+              icon: <WallpaperIcon />,
+              submenu: WALLPAPER_STYLES.map((style) => ({
+                type: 'item' as const,
+                id: 'wallpaper-' + style,
+                label: t(style === 'fill' ? 'platform.wallpaperFill' : style === 'tile' ? 'platform.wallpaperTile' : 'platform.wallpaperCenter'),
+                onSelect: run(() => setWallpaper(editor, t, style)),
+              })),
+            },
+          ]
         : []),
       { type: 'item', id: 'props', label: t('file.properties'), icon: <PropertiesIcon />, shortcut: 'Ctrl+E', onSelect: () => setApp({ dialog: { type: 'properties' } }) },
       ...(role !== 'solo'
@@ -128,17 +160,27 @@ export function MenuRow() {
         ],
       },
       { type: 'separator' },
+      { type: 'item', id: 'rulers', label: t('view.rulers'), shortcut: 'Ctrl+R', checked: showRulers, onSelect: () => setApp({ showRulers: !getApp().showRulers }) },
       { type: 'item', id: 'grid', label: t('view.gridlines'), icon: <GridIcon />, shortcut: 'Ctrl+G', checked: showGrid, onSelect: () => setApp({ showGrid: !getApp().showGrid }) },
       { type: 'item', id: 'status', label: t('view.statusBar'), checked: showStatusBar, onSelect: () => setApp({ showStatusBar: !getApp().showStatusBar }) },
       { type: 'item', id: 'cursors', label: t('view.cursors'), checked: showCursors, onSelect: () => setApp({ showCursors: !getApp().showCursors }) },
+      { type: 'item', id: 'thumbnail', label: t('view.thumbnail'), checked: showThumbnail, onSelect: () => setApp({ showThumbnail: !getApp().showThumbnail }) },
       { type: 'separator' },
       { type: 'item', id: 'fullscreen', label: t('view.fullscreen'), icon: <FullscreenIcon />, shortcut: 'F11', onSelect: toggleFullscreen },
       { type: 'separator' },
       { type: 'item', id: 'classic', label: t('view.classicLook'), onSelect: () => setApp({ uiStyle: 'classic' }) },
     ],
+    adjust: adjustMenu(editor, t, ADJUSTMENTS, 'modern'),
+    effects: adjustMenu(editor, t, EFFECTS, 'modern'),
   };
 
-  const labels: Record<MenuId, string> = { file: t('menu.file'), edit: t('menu.edit'), view: t('menu.view') };
+  const labels: Record<MenuId, string> = {
+    file: t('menu.file'),
+    edit: t('menu.edit'),
+    view: t('menu.view'),
+    adjust: t('menu.adjustments'),
+    effects: t('menu.effects'),
+  };
 
   const navigate = (from: MenuId, direction: -1 | 1) => {
     const next = ORDER[(ORDER.indexOf(from) + direction + ORDER.length) % ORDER.length]!;
@@ -148,7 +190,7 @@ export function MenuRow() {
   return (
     <header className="menu-row">
       <nav className="menu-row__menus" role="menubar" aria-label="Tinta">
-        <img className="menu-row__logo" src="/tinta.svg" alt="" width={18} height={18} />
+        <img className="menu-row__logo" src={`${import.meta.env.BASE_URL}tinta.svg`} alt="" width={18} height={18} />
         {ORDER.map((id) => (
           <button
             key={id}
@@ -192,7 +234,7 @@ export function MenuRow() {
         />
       ))}
       <div className="menu-row__divider" />
-      <button type="button" className="icon-button" aria-label={t('qa.save')} data-tooltip={t('qa.save') + ' (Ctrl+S)'} onClick={run(() => actions.save(editor, t, 'png'))}>
+      <button type="button" className="icon-button" aria-label={t('qa.save')} data-tooltip={t('qa.save') + ' (Ctrl+S)'} onClick={run(() => actions.save(editor, t))}>
         <SaveIcon />
       </button>
       {canShare && (

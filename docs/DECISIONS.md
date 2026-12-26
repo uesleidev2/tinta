@@ -88,3 +88,53 @@ submits an `alpha-mask` op whose mask is a shared PNG asset applied with `destin
 peer applies the same mask, so results match without each peer running the model (models are not bit-exact across
 GPUs and backends).
 
+### D19. Textured shape outlines and fills rasterized in TypeScript
+Paint's outline and fill styles (crayon, marker, oil, natural pencil, watercolor) are extra `ShapeOutline`/`ShapeFill`
+values; `ShapeOp.seed` (optional, absent = 0) drives their randomness. Like brushes (D10) they write a coverage mask
+and composite once: the outline strokes the flattened path with the brush of the same name, the fill is the path's
+antialiased nonzero interior times a texture that depends only on document position and seed (grain, overlapping
+marker strokes, oil streaks, pencil hatching, watercolor rim from closeness to the outline). So textured shapes are
+pixel-identical on every peer and the live preview equals the commit; none and solid keep the canvas path.
+
+### D20. Serverless signaling over public MQTT brokers, host as room authority
+GitHub Pages and the Windows app have no server, so signaling and the relay fallback also run over free public
+MQTT brokers (EMQX, HiveMQ, Mosquitto), all at once with per-broker rate limits and IV-based de-duplication, via a
+hand-written MQTT 3.1.1-over-WebSocket client (QoS 0 only; no dependency). The host's client answers peeks and
+joins (no answer = not-found), enforces capacity and kicks, and exchanges heartbeats with guests. Topic ids and
+the AES-GCM key derive from the room code (PBKDF2 then HKDF), so brokers see only ciphertext; per-sender sequence
+numbers restore order across racing brokers. It is another `SignalingClient` ("mqtt:" URLs; "auto:" probes for
+our server first), so sessions and transports are unchanged. Trade-offs: members share one key (a member could
+impersonate the host), liveness is timer-based, and there is no TURN (relayed peers go through the brokers).
+Details in docs/MULTIPLAYER_SERVERLESS.md.
+
+### D21. Paint.NET adjustments, effects and gradients as pixel-math ops
+Adjustments (auto-level, black and white, brightness/contrast, hue/saturation, invert, posterize, sepia) and effects
+(Gaussian blur, sharpen, add noise, pixelate, emboss) are one `adjust` op `{effect, rect, mask, params, seed}`;
+the gradient tool is a `gradient` op. Both are computed by the engine in plain TypeScript on `ImageData`, never
+with `ctx.filter` or canvas gradients (browser- and GPU-dependent), using only IEEE-754 arithmetic and `sqrt`
+(emboss weights from `cos` are quantized to 1/4096). Parameters are integers whose keys and ranges live in
+`ADJUST_PARAMS` and are validated exactly; noise is seeded. Gaussian blur is three box passes per axis on
+premultiplied color (radius 10 on 1152×648 takes about 40–100 ms), reading `blurReach` pixels around the target so the
+result does not depend on the selection size. Neighborhood effects and transparency gradients depend on the pixels
+underneath, so they are not overlay-safe (D14); the submitting peer draws them through a pending drawer that runs the
+same rasterizer until the host commits. Color-mode gradients are overlay-safe. Invert colors now uses `adjust`
+instead of uploading a PNG asset.
+
+The magic wand stays a selection, not a new mask format: the region is traced along pixel edges into axis-aligned
+integer contours, joined into one even-odd polygon by a vertical "spine" at the leftmost x (spine segments are walked
+twice at the same x and cancel; horizontal bridges never cross a pixel-center row). That polygon fills exactly under
+both `polygonSpans` and canvas `evenodd` paths, so move, copy, delete, crop, invert selection, remove background and
+effects work unchanged. Masks above `MAX_STROKE_POINTS` drop their smallest contours. The marquee draws the separate
+contours. Shift+click adds to and Alt+click subtracts from any current selection (combined as pixel masks).
+
+### D22. Windows app with Tauri 2 around the unchanged web build
+Revises D7: friends on Windows get an installer. Tauri 2 (WebView2, ~10 MB installer) wraps the same `dist`
+instead of Electron (a bundled Chromium, ~100 MB). The page reaches Windows only through `apps/desktop/src/platform`,
+feature-detected with `isTauri()`, so the browser build is unchanged and mixed rooms stay identical. Native work is
+three small Rust commands (read/write image files, set the desktop background via `SystemParametersInfoW` and the
+`WallpaperStyle`/`TileWallpaper` registry values) plus the official dialog, single-instance and window-state
+plugins; no fs plugin, so the page cannot read or write arbitrary files, only image extensions through those
+commands. Files are passed as raw IPC bodies (paths percent-encoded in a header), not JSON arrays. The native
+drop handler is off so HTML5 drops reach the canvas like in the browser. The NSIS installer is per user (no admin)
+and registers "Open with" entries without taking over default apps. Unsaved changes are tracked as
+`pixelsVersion` changed since the last open/save/new. Details in docs/WINDOWS_APP.md.

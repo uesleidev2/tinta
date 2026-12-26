@@ -33,6 +33,7 @@ const log = createLogger('editor');
 /** Ops that can be drawn optimistically on the overlay because they don't depend on underlying pixels. */
 function isOverlaySafe(op: DrawOp): boolean {
   if (op.kind === 'stroke' && op.replace) return false;
+  if (op.kind === 'gradient') return op.mode === 'color';
   return op.kind === 'stroke' || op.kind === 'shape' || op.kind === 'text' || op.kind === 'image' || op.kind === 'erase-region';
 }
 
@@ -83,8 +84,12 @@ export class Editor {
   setTool(id: ToolId): void {
     const current = getApp().tool;
     if (current !== id) {
+      // The selection survives switching between the select and gradient tools, like Paint.NET.
+      const keep = id === 'gradient' && current === 'select' ? this.tools.select.settle() : current === 'gradient' && id === 'select' ? this.tools.gradient.region() : null;
       this.tools[current].finish();
       setApp({ previousTool: current === 'picker' ? getApp().previousTool : current, tool: id });
+      if (id === 'gradient') this.tools.gradient.adoptSelection(keep);
+      else if (id === 'select') this.tools.select.adopt(keep);
     }
   }
 
@@ -334,9 +339,8 @@ export class Editor {
     this.tool.cancel();
     // The new document's single layer is named after the op, so later ops can target it right away.
     const id = this.submit({ kind: 'new-document', width, height, background: '#ffffff' });
-    setApp({ activeLayer: id });
+    setApp({ activeLayer: id, fileName: null, fileInfo: null });
   }
-
 
   /** Current size-slider value for the active tool family. */
   get activeSize(): number {

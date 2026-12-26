@@ -2,8 +2,8 @@
   "name": "Tinta",
   "short_name": "Tinta",
   "description": "Paint together, in real time.",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "display_override": [
     "window-controls-overlay",
@@ -13,7 +13,7 @@
   "theme_color": "#eef3f8",
   "icons": [
     {
-      "src": "/tinta.svg",
+      "src": "tinta.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"

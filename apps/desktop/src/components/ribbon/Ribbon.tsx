@@ -1,4 +1,4 @@
-import { BRUSH_KINDS, SHAPE_KINDS, type BrushKind } from '@tinta/shared';
+import { BRUSH_KINDS, SHAPE_FILLS, SHAPE_KINDS, SHAPE_OUTLINES, type BrushKind, type ShapeFill } from '@tinta/shared';
 import * as actions from '../../editor/actions.js';
 import { removeBackground } from '../../editor/remove-background.js';
 import { useT } from '../../i18n/runtime.js';
@@ -24,14 +24,26 @@ import {
   RotateIcon,
   SelectAllIcon,
   SelectLargeIcon,
+  SHAPE_FILL_ICON,
+  SHAPE_OUTLINE_ICON,
   ShapeFillIcon,
   ShapeIcon,
   TextIcon,
   TransparentIcon,
 } from '../../ui/icons.js';
+import { GradientIcon } from '../adjust/icons.js';
+import { GradientOptions } from '../adjust/GradientOptions.js';
+import { wandMenu } from '../adjust/menus.js';
 import { ColorsGroup } from './ColorsGroup.js';
 import { DropdownButton, LargeSplitButton, RibbonGroup, ToolButton } from './parts.js';
 import { SizeButton } from './SizeButton.js';
+
+/** Menu label of a shape outline or fill style (the two share their style ids). */
+export function shapeStyleLabel(t: ReturnType<typeof useT>, style: ShapeFill, part: 'outline' | 'fill'): string {
+  if (style === 'none') return t(part === 'outline' ? 'shape.noOutline' : 'shape.noFill');
+  if (style === 'solid') return t(part === 'outline' ? 'shape.solidOutline' : 'shape.solidFill');
+  return t(('shape.style.' + style) as 'shape.style.crayon');
+}
 
 export function Ribbon() {
   const t = useT();
@@ -43,6 +55,8 @@ export function Ribbon() {
   const fill = useApp((s) => s.shapeFill);
   const selectionMode = useApp((s) => s.selectionMode);
   const transparent = useApp((s) => s.transparentSelection);
+  const wandTolerance = useApp((s) => s.wandTolerance);
+  const wandGlobal = useApp((s) => s.wandGlobal);
   const hasSelection = useApp((s) => s.hasSelection);
   const layersOpen = useApp((s) => s.layersOpen);
   const removing = useApp((s) => s.backgroundTask) !== null;
@@ -84,6 +98,7 @@ export function Ribbon() {
                   pick('select');
                 },
               },
+              ...wandMenu(t, { selectionMode, wandTolerance, wandGlobal }, () => pick('select'), 'modern'),
               { type: 'separator' },
               { type: 'item', id: 'all', label: t('select.all'), icon: <SelectAllIcon />, shortcut: 'Ctrl+A', onSelect: () => actions.selectAll(editor) },
               { type: 'item', id: 'invert', label: t('select.invert'), disabled: !hasSelection || tool !== 'select', onSelect: () => actions.invertSelection(editor) },
@@ -134,13 +149,15 @@ export function Ribbon() {
         </RibbonGroup>
 
         <RibbonGroup label={t('group.tools')} className="ribbon-group--tools">
-          <div className="rb-grid rb-grid--tools">
+          <div className="rb-grid rb-grid--tools rb-grid--tools-gradient">
             {toolButton('pencil', t('tool.pencil'), <PencilIcon />)}
             {toolButton('fill', t('tool.fill'), <FillIcon />)}
             {toolButton('text', t('tool.text'), <TextIcon />)}
+            {toolButton('gradient', t('tool.gradient'), <GradientIcon />)}
             {toolButton('eraser', t('tool.eraser'), <EraserIcon />)}
             {toolButton('picker', t('tool.picker'), <PickerIcon />)}
             {toolButton('magnifier', t('tool.magnifier'), <MagnifierIcon />)}
+            <GradientOptions look="modern" />
           </div>
         </RibbonGroup>
 
@@ -208,19 +225,33 @@ export function Ribbon() {
               label={t('shape.outline')}
               icon={<OutlineIcon />}
               disabled={tool !== 'shape'}
-              items={[
-                { type: 'item', id: 'none', label: t('shape.noOutline'), checked: outline === 'none' ? true : undefined, onSelect: () => setApp({ shapeOutline: 'none' }) },
-                { type: 'item', id: 'solid', label: t('shape.solidOutline'), checked: outline === 'solid' ? true : undefined, onSelect: () => setApp({ shapeOutline: 'solid' }) },
-              ]}
+              items={SHAPE_OUTLINES.map((style) => {
+                const Icon = SHAPE_OUTLINE_ICON[style];
+                return {
+                  type: 'item',
+                  id: style,
+                  label: shapeStyleLabel(t, style, 'outline'),
+                  icon: <Icon />,
+                  checked: outline === style,
+                  onSelect: () => setApp({ shapeOutline: style }),
+                };
+              })}
             />
             <DropdownButton
               label={t('shape.fill')}
               icon={<ShapeFillIcon />}
               disabled={tool !== 'shape'}
-              items={[
-                { type: 'item', id: 'none', label: t('shape.noFill'), checked: fill === 'none' ? true : undefined, onSelect: () => setApp({ shapeFill: 'none' }) },
-                { type: 'item', id: 'solid', label: t('shape.solidFill'), checked: fill === 'solid' ? true : undefined, onSelect: () => setApp({ shapeFill: 'solid' }) },
-              ]}
+              items={SHAPE_FILLS.map((style) => {
+                const Icon = SHAPE_FILL_ICON[style];
+                return {
+                  type: 'item',
+                  id: style,
+                  label: shapeStyleLabel(t, style, 'fill'),
+                  icon: <Icon />,
+                  checked: fill === style,
+                  onSelect: () => setApp({ shapeFill: style }),
+                };
+              })}
             />
           </div>
           <SizeButton />
