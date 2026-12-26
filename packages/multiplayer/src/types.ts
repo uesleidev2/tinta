@@ -88,6 +88,29 @@ export interface Session {
   leave(): void;
 }
 
+/** Resolved by createHostSession once the room exists. */
+export interface HostSession extends Session {
+  readonly role: 'host';
+  /** Normalized room code ("K7P4QX"); format with formatRoomCode for display. */
+  readonly inviteCode: string;
+}
+
+/**
+ * Resolved by createGuestSession after the host's welcome. The welcome's sync is exposed here and is not
+ * emitted as a "sync" event; "sync" fires only for later resyncs. getState()/getParticipants() are current at
+ * resolution, and no event fires before the app had a chance to attach listeners.
+ */
+export interface GuestSession extends Session {
+  readonly role: 'guest';
+  readonly initialSync: SyncPayload;
+}
+
+export interface SoloSessionOptions {
+  selfId: PeerId;
+  startSeq: number;
+  history: Array<{ id: OpId; author: PeerId }>;
+}
+
 export interface SessionOptions {
   /** Base URL of the signaling server, e.g. "" for same-origin or "http://192.168.0.10:5174". */
   signalingUrl: string;
